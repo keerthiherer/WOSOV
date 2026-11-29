@@ -318,29 +318,41 @@
     setMicState('idle');
   }
 
+  function assistantSay(key, vars) {
+    const lang = (els.ownerLang && els.ownerLang.value) || 'en-IN';
+    const map = {
+      stock_opened: { 'en-IN': 'Showing stock.', 'hi-IN': 'स्टॉक दिखा रहा हूँ।', 'ta-IN': 'பொருள் பட்டியல் காட்டப்படுகிறது.', 'te-IN': 'స్టాక్ చూపిస్తున్నాను.', 'kn-IN': 'ಸ್ಟಾಕ್ ತೋರಿಸುತ್ತಿದ್ದೇನೆ.', 'ml-IN': 'സ്റ്റോക്ക് കാണിക്കുന്നു.', 'mr-IN': 'स्टॉक दाखवत आहे.', 'bn-IN': 'স্টক দেখাচ্ছি।', 'gu-IN': 'સ્ટોક બતાવી રહ્યો છું.', 'pa-IN': 'ਸਟਾਕ ਦਿਖਾ ਰਿਹਾ ਹਾਂ।', 'ur-IN': 'اسٹاک دکھا رہا ہوں۔', 'or-IN': 'ଷ୍ଟକ ଦେଖାଉଛି।', 'as-IN': 'ষ্টক দেখুওৱা হৈছে।' },
+      not_found: { 'en-IN': 'I could not find those items. Please say clearly.', 'hi-IN': 'मुझे ये सामान नहीं मिला। कृपया साफ़ बोलें।', 'ta-IN': 'பொருட்கள் கிடைக்கவில்லை. தெளிவாக சொல்லுங்கள்.', 'te-IN': 'వస్తువులు దొరకలేదు. స్పష్టంగా చెప్పండి.', 'kn-IN': 'ಸರಕು ಸಿಕ್ಕಿಲ್ಲ. ಸ್ಪಷ್ಟವಾಗಿ ಹೇಳಿ.', 'ml-IN': 'ഇനങ്ങൾ കണ്ടെത്താനായില്ല. വ്യക്തമായി പറയുക.', 'mr-IN': 'सामान सापडले नाही. स्पष्ट बोला.', 'bn-IN': 'পণ্য পাওয়া যায়নি। স্পষ্টভাবে বলুন।', 'gu-IN': 'વસ્તુઓ મળી નથી. સ્પષ્ટ બોલો.', 'pa-IN': 'ਸਾਮਾਨ ਨਹੀਂ ਮਿਲਿਆ। ਸਪਸ਼ਟ ਬੋਲੋ।', 'ur-IN': 'آئٹمز نہیں ملے۔ واضح بولیں۔', 'or-IN': 'ଜିନିଷ ମିଳିଲା ନାହିଁ। ସ୍ପଷ୍ଟ କୁହନ୍ତୁ।', 'as-IN': 'সামগ্রী পোৱা নগ’ল। স্পষ্টকৈ কওক।' },
+      need_items: { 'en-IN': 'Please tell me item name and quantity.', 'hi-IN': 'कृपया सामान और मात्रा बताएं।', 'ta-IN': 'பெயரும் அளவும் சொல்லுங்கள்.', 'te-IN': 'పేరు మరియు పరిమాణం చెప్పండి.', 'kn-IN': 'ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣ ಹೇಳಿ.', 'ml-IN': 'പേരും അളവും പറയുക.', 'mr-IN': 'नाव आणि प्रमाण सांगा.', 'bn-IN': 'নাম ও পরিমাণ বলুন।', 'gu-IN': 'નામ અને જથ્થો કહો.', 'pa-IN': 'ਨਾਮ ਤੇ ਮਾਤਰਾ ਦੱਸੋ।', 'ur-IN': 'نام اور مقدار بتائیں۔', 'or-IN': 'ନାମ ଓ ପରିମାଣ କୁହନ୍ତୁ।', 'as-IN': 'নাম আৰু পৰিমাণ কওক।' },
+      payment_q: { 'en-IN': 'UPI or cash?', 'hi-IN': 'यूपीआई या नकद?', 'ta-IN': 'யூபிஐயா அல்லது பணமா?', 'te-IN': 'యూపీఐ లేదా నగదు?', 'kn-IN': 'ಯುಪಿಐ ಅಥವಾ ನಗದು?', 'ml-IN': 'യുപിഐയോ ക്യാഷോ?', 'mr-IN': 'युपीआय की रोख?', 'bn-IN': 'ইউপিআই নাকি নগদ?', 'gu-IN': 'યુપીઆઈ કે રોકડ?', 'pa-IN': 'ਯੂਪੀਆਈ ਜਾਂ ਨਕਦ?', 'ur-IN': 'یوپی آئی یا کیش؟', 'or-IN': 'ୟୁପିଆଇ କିମ୍ବା ନଗଦ?', 'as-IN': 'ইউপিআই নে নগদ?' },
+      confirm_hint: { 'en-IN': 'Please confirm on screen.', 'hi-IN': 'कृपया स्क्रीन पर पुष्टि करें।', 'ta-IN': 'திரையில் உறுதிப்படுத்துங்கள்.', 'te-IN': 'స్క్రీన్‌పై నిర్ధారించండి.', 'kn-IN': 'ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ ಖಚಿತಪಡಿಸಿ.', 'ml-IN': 'സ്ക്രീനിൽ സ്ഥിരീകരിക്കുക.', 'mr-IN': 'स्क्रीनवर निश्चित करा.', 'bn-IN': 'স্ক্রিনে নিশ্চিত করুন।', 'gu-IN': 'સ્ક્રીન પર પુષ્ટિ કરો.', 'pa-IN': 'ਸਕ੍ਰੀਨ ਤੇ ਪੁਸ਼ਟੀ ਕਰੋ।', 'ur-IN': 'اسکرین پر تصدیق کریں۔', 'or-IN': 'ସ୍କ୍ରିନରେ ନିଶ୍ଚିତ କରନ୍ତୁ।', 'as-IN': 'স্ক্ৰীনত নিশ্চিত কৰক।' },
+      sale_done: { 'en-IN': 'Sale completed.', 'hi-IN': 'बिक्री पूरी हुई।', 'ta-IN': 'விற்பனை முடிந்தது.', 'te-IN': 'అమ్మకం పూర్తయింది.', 'kn-IN': 'ಮಾರಾಟ ಪೂರ್ಣವಾಯಿತು.', 'ml-IN': 'വിൽപ്പന പൂർത്തിയായി.', 'mr-IN': 'विक्री पूर्ण झाली.', 'bn-IN': 'বিক্রয় সম্পন্ন।', 'gu-IN': 'વેચાણ પૂર્ણ.', 'pa-IN': 'ਵਿਕਰੀ ਪੂਰੀ।', 'ur-IN': 'فروخت مکمل۔', 'or-IN': 'ବିକ୍ରୟ ସମ୍ପୂର୍ଣ୍ଣ।', 'as-IN': 'বিক্ৰী সম্পূৰ্ণ।' },
+      not_sure: { 'en-IN': 'I did not understand. Say help for options.', 'hi-IN': 'समझ नहीं आया। मदद के लिए मदद बोलें।', 'ta-IN': 'புரியவில்லை. உதவி என்று சொல்லுங்கள்.', 'te-IN': 'అర్థం కాలేదు. సహాయం అనండి.', 'kn-IN': 'ಅರ್ಥವಾಗಲಿಲ್ಲ. ಸಹಾಯ ಎಂದು ಹೇಳಿ.', 'ml-IN': 'മനസ്സിലായില്ല. സഹായം എന്ന് പറയുക.', 'mr-IN': 'समजले नाही. मदत म्हणा.', 'bn-IN': 'বুঝিনি। সাহায্য বলুন।', 'gu-IN': 'સમજાયું નથી. મદદ કહો.', 'pa-IN': 'ਸਮਝ ਨਹੀਂ ਆਇਆ। ਮਦਦ ਬੋਲੋ।', 'ur-IN': 'سمجھ نہیں آیا۔ مدد کہیں۔', 'or-IN': 'ବୁଝିଲି ନାହିଁ। ସାହାଯ୍ୟ କୁହନ୍ତୁ।', 'as-IN': 'বুজি পালো নে। সহায় কওক।' }
+    };
+    const langMap = map[key] || map.not_sure;
+    const msg = (langMap && (langMap[lang] || langMap['en-IN'])) || (typeof vars === 'string' ? vars : 'OK');
+    try { speakText(msg, lang); } catch(e){}
+    return msg;
+  }
+
   function handleVoiceCommand(text) {
     const lower = normalizeSpeech(text);
     const raw = (text || '') + '';
     if (els.heardText) els.heardText.textContent = text;
 
-    // help
     if (/\b(help|what can you do|what all|features|capabilities|madad|sahay|udavi|உதவி|உதவுங்கள்)\b/.test(lower) || /मदद|सहाय|உதவி/.test(raw)) { showHelpCard(); return; }
-    // navigation / alerts (loose)
-    if (/\b(stock|inventory|maal|bhandar|सामान|பொருள்|கையிருப்பு|கிரயபொருள்)\b/.test(lower) || /स्टॉक|सामान/.test(raw)) { switchTab('stock'); try{ speakText('Showing stock.', els.ownerLang && els.ownerLang.value); }catch(e){} showVoiceCard('Stock', 'Switched to Stock tab.', '<button class="btn secondary" id="vcClose">Done</button>'); document.getElementById('vcClose')?.addEventListener('click',()=>clearVoiceCard()); return; }
-    if (/\b(sales|बेच|விற்பனை|விற்பனை)\b/.test(lower) || /विक्रय|சேதம்/.test(raw)) { if(/\b(sale|sell|bech|விற்பனை)\b/.test(lower) && /\b(show|open|dikha|khao)\b/.test(lower) || true){} }
-    if (/\b(sales|shrink)\b/.test(lower) && !/\b(damage|damaged|kharab)\b/.test(lower) && /\b(show|open|dikha)\b/.test(lower)) { switchTab('sales'); clearVoiceCard('Opened Sales & Shrinkage.'); return; }
+    if (/\b(stock|inventory|maal|bhandar|सामान|பொருள்|கையிருப்பு|கிரயபொருள்)\b/.test(lower) || /स्टॉक|सामान/.test(raw)) { switchTab('stock'); assistantSay('stock_opened'); showVoiceCard('Stock', 'Switched to Stock tab.', '<button class="btn secondary" id="vcClose">Done</button>'); document.getElementById('vcClose')?.addEventListener('click',()=>clearVoiceCard()); return; }
+    if (/\b(sales|shrink)\b/.test(lower) && !/\b(damage|damaged|kharab)\b/.test(lower)) { switchTab('sales'); clearVoiceCard('Opened Sales & Shrinkage.'); return; }
     if (/\b(orders|suppliers|ऑर्डर|ஆர்டர்|vendor)\b/.test(lower)) { switchTab('orders'); clearVoiceCard('Opened Orders & Suppliers.'); return; }
     if (/\b(alert|warning|alerts|चेतावनी|எச்சரிக்கை|अलर्ट)\b/.test(lower) || /எச்சரிக்கை/.test(raw)) { speakWarningsVoice(); return; }
-    // Billing intent (many langs)
     if (/\b(bill|invoice|bech|bikri|vendu|bill pann|bill pannu|பில்|ரசீது|बिल|कितना|देना)\b/.test(lower) || /बिल|कितना हुआ|देना है/.test(raw) || /பில்|கணக்கு|எத்தனை/.test(raw)) { handleBillingIntent(text); return; }
-    // Damage intent
     if (/\b(damaged|damage|kharab|tuta|toota|kharaab|சேதம்|சிதைந்த|அழுக)\b/.test(lower) || /खराब|टूटा|सड़/.test(raw) || /சேதம்/.test(raw)) { handleDamageIntent(text); return; }
     if (/\b(reorder|low stock|expire|expiry|समाप्त|காலாவதி|குறைவு)\b/.test(lower)) { speakWarningsVoice(); return; }
-    // fuzzy billing: any digit OR quantity words + any known product hint
     const hasQtyWord = /\d|दो|तीन|चार|पांच|आधा|अर्ध|पाव|एक|dedh|ढाई|ஓன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|அரை|கால்/.test(lower) || /\d/.test(raw);
     const hasProdHint = /\b(salt|namak|uppu|नमक|உப்பு|dal|daal|toor|arhar|thuvar|दाल|பருப்பு|rice|chawal|arisi|ponni|चावल|அரிசி|milk|doodh|paal|பால்|parle|biscuit|onion|pyaaz|vengayam|विंगय|வெங்காயம்|atta|aata|maavu|आटा|மாவு|oil|tel|ennai|तेल|எண்ணெய்|sugar|cheeni|sakkarai|चीनी|சர்க்கரை|amul|aavin)\b/.test(lower) || /नमक|दाल|चावल|दूध|प्याज|आटा|तेल|चीनी|परले|बिस्कुट/.test(raw) || /உப்பு|பருப்பு|அரிசி|பால்|வெங்காயம்|மாவு|எண்ணெய்|சர்க்கரை|பிஸ்கட்/.test(raw);
     if ((hasQtyWord || /\bdo\b|\btwo\b|\bthree\b/i.test(lower)) && hasProdHint) { handleBillingIntent(text); return; }
     if (hasProdHint) { handleBillingIntent(text); return; }
+    assistantSay('not_sure');
     showVoiceCard('Not sure yet', 'I heard: "' + escapeHtml(text) + '". Try “Bill two Tata Salt and half kilo Toor Dal, UPI” or say “help”.', '<button class="btn secondary" id="vcHelp">Help</button> <button class="btn ghost" id="vcClose">Close</button>');
     document.getElementById('vcHelp')?.addEventListener('click', () => showHelpCard());
     document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
@@ -379,13 +391,13 @@
     }
 
     if (items.length === 0) {
-      showVoiceCard('Could not find items', 'Try saying: “Bill 2 Tata Salt and half kilo Toor Dal, UPI”. I also try to understand Hindi/Tamil words.', '<button class="btn secondary small" id="vcClose">Close</button>');
+      showVoiceCard('Could not find items', 'Try saying: “Bill 2 Tata Salt and half kilo Toor Dal, UPI”.', '<button class="btn secondary small" id="vcClose">Close</button>');
       document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
-      try { speakText('I could not find those items. Please say clearly.', els.ownerLang && els.ownerLang.value); } catch(e){}
+      assistantSay('not_found');
       return;
     }
     if (!payMode) {
-      showVoiceCard('Payment mode?', 'UPI or Cash?', '<button class="btn primary small" id="vcUpi">UPI</button> <button class="btn secondary small" id="vcCash">Cash</button>');
+      showVoiceCard('Payment mode?', assistantSay('payment_q'), '<button class="btn primary small" id="vcUpi">UPI</button> <button class="btn secondary small" id="vcCash">Cash</button>');
       document.getElementById('vcUpi')?.addEventListener('click', () => { handleBillingIntent(text + ' UPI'); });
       document.getElementById('vcCash')?.addEventListener('click', () => { handleBillingIntent(text + ' cash'); });
       return;
@@ -514,9 +526,16 @@
 
   function speakWarningsVoice() {
     const warns = getWarnings();
-    const top3 = warns.slice(0, 3).map(w => w.text).join('. ');
-    const msg = top3 || 'No urgent warnings.';
-    speakText(msg, els.ownerLang.value);
+    const lang = els.ownerLang && els.ownerLang.value;
+    if (warns.length === 0) {
+      const msg = (lang && lang.startsWith('hi')) ? 'अभी कोई जरूरी चेतावनी नहीं।' : (lang && lang.startsWith('ta')) ? 'இப்போது முக்கிய எச்சரிக்கை இல்லை.' : 'No urgent warnings.';
+      speakText(msg, lang);
+      showVoiceCard('Voice summary', escapeHtml(msg), '<button class="btn secondary" id="vcClose">Close</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      return;
+    }
+    const msg = warns.slice(0, 3).map(w => w.text).join('. ');
+    speakText(msg, lang);
     showVoiceCard('Voice summary', escapeHtml(msg), '<button class="btn secondary" id="vcClose">Close</button>');
     document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
   }
@@ -524,11 +543,21 @@
   function getWarnings() {
     const warns = [];
     const today = new Date();
+    const lang = (els.ownerLang && els.ownerLang.value) || 'en-IN';
     state.stock.forEach(it => {
       const exp = new Date(it.expiry);
       const days = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
-      if (days <= 3) warns.push({ type: 'bad', text: `${it.name} expires in ${days} day(s).` });
-      else if (it.qty <= it.reorderLevel) warns.push({ type: 'warn', text: `${it.name} low stock (${it.qty} left). Reorder soon.` });
+      if (days <= 3) {
+        let t = `${it.name} expires in ${days} day(s).`;
+        if (lang.startsWith('hi')) t = `${it.name} ${days} दिन में expire होगा।`;
+        else if (lang.startsWith('ta')) t = `${it.name} ${days} நாளில் காலாவதியாகும்.`;
+        warns.push({ type: 'bad', text: t });
+      } else if (it.qty <= it.reorderLevel) {
+        let t = `${it.name} low stock (${it.qty} left). Reorder soon.`;
+        if (lang.startsWith('hi')) t = `${it.name} कम स्टॉक (${it.qty} बचा)। जल्दी ऑर्डर करें।`;
+        else if (lang.startsWith('ta')) t = `${it.name} குறைந்த இருப்பு (${it.qty} மீதி). விரைவில் ஆர்டர் செய்யவும்.`;
+        warns.push({ type: 'warn', text: t });
+      }
     });
     return warns;
   }
