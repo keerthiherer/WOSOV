@@ -186,40 +186,52 @@
     return '₹' + Number(n).toLocaleString('en-IN');
   }
 
+  function normalizeSpeech(s) {
+    return (s || '').toLowerCase().replace(/[^\w\s\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
   function findItemBySpeech(text) {
-    const t = text.toLowerCase();
-    let candidates = state.stock.filter(it =>
-      t.includes(it.name.toLowerCase()) || it.synonyms.some(s => t.includes(s))
-    );
-    // milk clarification: if says milk but not specifying, ask
-    if (t.includes('milk') && !t.includes('amul') && !t.includes('aavin')) {
+    const t = normalizeSpeech(text);
+    const candidates = state.stock.filter(it => {
+      const nm = it.name.toLowerCase();
+      if (t.includes(nm) || nm.split(' ').some(w => w.length > 2 && t.includes(w))) return true;
+      if ((it.synonyms || []).some(s => t.includes(String(s).toLowerCase()))) return true;
+      return false;
+    });
+    if (/\bmilk\b/.test(t) && !/\bamul\b/.test(t) && !/\baavin\b/.test(t) && candidates.some(c => /milk/i.test(c.name))) {
       return { needsClarification: 'milk' };
     }
-    if (candidates.length === 0) return null;
-    return candidates[0];
+    if (candidates.length === 1) return candidates[0];
+    if (candidates.length > 1) {
+      // prefer explicit brand words
+      const amul = candidates.find(c => /amul/i.test(c.name));
+      const aavin = candidates.find(c => /aavin/i.test(c.name));
+      if (/\bamul\b/.test(t) && amul) return amul;
+      if (/\baavin\b/.test(t) && aavin) return aavin;
+      return candidates[0];
+    }
+    return null;
   }
 
   function parseQty(text, item) {
-    const t = text.toLowerCase();
+    const t = normalizeSpeech(text);
     let qty = 1;
-    const numWords = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, do:2, teen:3, char:4, paanch:5 };
+    const numWords = { one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,do:2,teen:3,char:4,paanch:5,panch:5,ek:1,dui:2,tin:3,दस:10 };
     for (const [w,n] of Object.entries(numWords)) {
-      if (new RegExp('\\b' + w + '\\b').test(t)) { qty = n; break; }
+      const re = new RegExp('(^|\\s)' + w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '(\\s|$)');
+      if (re.test(t)) { qty = n; break; }
     }
     const digitMatch = t.match(/(\d+(?:\.\d+)?)/);
     if (digitMatch) qty = parseFloat(digitMatch[1]);
-
-    if (/\bhalf\b/.test(t) || /\b1\/2\b/.test(t) || /\baadha\b/.test(t) || /\bara\b|\barai\b/.test(t)) {
-      if (/\bpaav\b/.test(t)) qty = 0.25;
+    if (/\b(half|aadha|adha|ara|अर्धा)\b/.test(t)) {
+      if (/\bpaav|quarter\b/.test(t)) qty = 0.25;
       else qty = 0.5;
     }
     if (item && item.unitType === 'packet') {
-      const packMatch = t.match(/(\d+)\s*(packet|packets|pkt)/i);
+      const packMatch = t.match(/(\d+)\s*(packet|packets|pkt|pack)/i);
       if (packMatch) qty = parseInt(packMatch[1], 10);
-      if (/\bdo packet\b|\btwo packet\b|\b2 packet/.test(t)) qty = qty || 2;
-      if (/\bthree packet\b|\b3 packet/.test(t)) qty = 3;
     }
-    return qty || 1;
+    if (!isFinite(qty) || qty <= 0) qty = 1;
+    return qty;
   }
 
   function speakText(text, lang) {
@@ -307,97 +319,57 @@
   }
 
   function handleVoiceCommand(text) {
-    const lower = text.toLowerCase().trim();
-    els.heardText.textContent = text;
+    const lower = normalizeSpeech(text);
+    const raw = (text || '') + '';
+    if (els.heardText) els.heardText.textContent = text;
 
-    if (/\b(help|what can you do|what all|features|capabilities)\b/.test(lower)) {
-      showHelpCard();
-      return;
+    if (/\b(help|what can you do|what all|features|capabilities|madad|sahay|udavi|உதவி)\b/.test(lower) || /मदद|सहाय/.test(raw)) { showHelpCard(); return; }
+    if (/\b(stock|inventory|maal|bhandar|स्टॉक|सामान)\b/.test(lower) || /பொருள்|கையிருப்பு/.test(raw)) { if (/\b(show|open|dikha|dikhao|khol|कृपया दिखाएं|தொகு|காட்டு)\b/.test(lower) || /दिखा|खोल/.test(raw)) { switchTab('stock'); speakText('Showing stock.', els.ownerLang && els.ownerLang.value); showVoiceCard('Stock', 'Switched to Stock tab.', '<button class="btn secondary" id="vcClose">Done</button>'); document.getElementById('vcClose')?.addEventListener('click',()=>clearVoiceCard()); return; } }
+    if (/\b(sales|बेच|விற்பனை)\b/.test(lower) || /विक्रय/.test(raw)) { switchTab('sales'); clearVoiceCard('Opened Sales & Shrinkage.'); return; }
+    if (/\b(orders|suppliers|ऑर्डर|आदेश)\b/.test(lower) || /ஆர்டர்/.test(raw)) { switchTab('orders'); clearVoiceCard('Opened Orders & Suppliers.'); return; }
+    if (/\b(alert|warning|alerts|चेतावनी|எச்சரிக்கை)\b/.test(lower) || /अलर्ट/.test(raw)) { speakWarningsVoice(); return; }
+    // Billing keywords (en/hi/ta roman hints)
+    if (/\b(bill|invoice|bech|bill karo|create bill|किराया|बिल|பில்|ரசீது)\b/.test(lower) || /बिल|कितना हुआ/.test(raw) || /பில்/.test(raw)) { handleBillingIntent(text); return; }
+    if (/\b(damaged|damage|kharab|tuta|toota|टूटा|खराब|சேதம்)\b/.test(lower) || /खराब|टूटा/.test(raw)) { handleDamageIntent(text); return; }
+    if (/\b(reorder|low stock|expire|expiry|समाप्त|காலாவதி)\b/.test(lower)) { speakWarningsVoice(); return; }
+    // fuzzy billing
+    if (/\d|दो|तीन|चार|पांच|आधा|अर्ध|ஓன்று|இரண்டு/.test(lower) || /\d/.test(raw)) {
+      if (/\b(salt|namak|uppu|नमक|உப்பு|dal|daal|toor|arhar|दाल|பருப்பு|rice|chawal|arisi|चावल|அரிசி|milk|doodh|பால்|parle|onion|pyaaz|विंगय|வெங்காயம்|atta|aata|आटा|மாவு|oil|tel|तेल|எண்ணெய்|sugar|cheeni|chini|चीनी|சர்க்கரை)\b/.test(lower) || /नमक|दाल|चावल|दूध|प्याज|आटा|तेल|चीनी/.test(raw) || /உப்பு|பருப்பு|அரிசி|பால்|வெங்காயம்/.test(raw)) {
+        handleBillingIntent(text); return;
+      }
     }
-    if (/\b(show|open)\s+(stock|inventory)\b/.test(lower)) {
-      switchTab('stock');
-      speakText('Showing stock.', els.ownerLang.value);
-      showVoiceCard('Stock', 'Switched to Stock tab.', '<button class="btn secondary" id="vcClose">Done</button>');
-      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
-      return;
-    }
-    if (/\b(show|open)\s+(sales|sales and shrinkage|shrinkage)\b/.test(lower)) {
-      switchTab('sales');
-      speakText('Showing sales and shrinkage.', els.ownerLang.value);
-      showVoiceCard('Sales & Shrinkage', 'Switched to Sales & Shrinkage tab.', '<button class="btn secondary" id="vcClose">Done</button>');
-      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
-      return;
-    }
-    if (/\b(show|open)\s+(orders|suppliers)\b/.test(lower)) {
-      switchTab('orders');
-      speakText('Showing orders and suppliers.', els.ownerLang.value);
-      showVoiceCard('Orders & Suppliers', 'Switched to Orders & Suppliers tab.', '<button class="btn secondary" id="vcClose">Done</button>');
-      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
-      return;
-    }
-    if (/\b(show|open|go to)\s*(voice|home|dashboard)\b/.test(lower)) {
-      switchTab('voice');
-      speakText('Showing voice dashboard.', els.ownerLang.value);
-      clearVoiceCard('Back to Voice dashboard.');
-      return;
-    }
-    if (/\b(read|tell)\s*(alerts|warnings)\b/.test(lower) || /\bany alerts\b/.test(lower)) {
-      speakWarningsVoice();
-      return;
-    }
-    // Billing: "bill ... upi/cash"
-    if (/\bbill\b/.test(lower) || /\binvoice\b/.test(lower) || /\bcreate bill\b/.test(lower)) {
-      handleBillingIntent(text);
-      return;
-    }
-    // Damage: "mark ... damaged"
-    if (/mark .*damaged|damaged today|damage\b/.test(lower)) {
-      handleDamageIntent(text);
-      return;
-    }
-    // Simple reorder query
-    if (/reorder|low stock|expire|expiry/.test(lower)) {
-      speakWarningsVoice();
-      return;
-    }
-    showVoiceCard('Not sure yet', 'I heard: "' + escapeHtml(text) + '". Say “help” to hear what I can do, or try “Bill two Tata Salt and half kilo Toor Dal, UPI”.', '<button class="btn secondary" id="vcHelp">Help</button> <button class="btn ghost" id="vcClose">Close</button>');
+    showVoiceCard('Not sure yet', 'I heard: "' + escapeHtml(text) + '". Try “Bill two Tata Salt and half kilo Toor Dal, UPI” or say “help”.', '<button class="btn secondary" id="vcHelp">Help</button> <button class="btn ghost" id="vcClose">Close</button>');
     document.getElementById('vcHelp')?.addEventListener('click', () => showHelpCard());
     document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
   }
 
   function handleBillingIntent(text) {
-    const lower = text.toLowerCase();
-    const payMode = /\bupi\b/.test(lower) ? 'UPI' : (/\bcash\b/.test(lower) ? 'Cash' : null);
+    const lower = normalizeSpeech(text);
+    let payMode = /\bupi\b|\bgpay\b|\bphonepe\b|\bpaytm\b/.test(lower) ? 'UPI' : null;
+    if (/\bcash\b|\bnagad\b|\brokda\b/.test(lower)) payMode = 'Cash';
 
     const items = [];
-    // detect tata salt
-    if (/\btata salt\b|\bsalt\b/.test(lower)) {
-      const it = state.stock.find(s => s.id === 's2');
-      const qty = parseQty(text, it);
-      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
-    }
-    // detect toor dal
-    if (/\btoor dal\b|\btuvar\b|\bdal\b|\bparuppu\b/.test(lower)) {
-      const it = state.stock.find(s => s.id === 's8');
-      const qty = parseQty(text, it);
-      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
-    }
-    // detect parle
-    if (/parle/.test(lower)) {
-      const it = state.stock.find(s => s.id === 's5');
-      const qty = parseQty(text, it);
-      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
-    }
-    // detect onions
-    if (/onion|vengayam|pyaaz/.test(lower)) {
-      const it = state.stock.find(s => s.id === 's10');
-      const qty = parseQty(text, it);
-      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
+    // try to find any known item mentioned
+    state.stock.forEach(it => {
+      const nm = it.name.toLowerCase();
+      const hit = lower.includes(nm) || (it.synonyms || []).some(s => lower.includes(String(s).toLowerCase()));
+      if (hit) {
+        const qty = parseQty(text, it);
+        items.push({ item: it, qty, lineTotal: +(qty * it.price).toFixed(2) });
+      }
+    });
+    // fallback: old keywords
+    if (items.length === 0) {
+      if (/\bsalt\b/.test(lower)) { const it = state.stock.find(s=>s.id==='s2'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/\bdal\b|\btoor\b|\bparuppu\b/.test(lower)) { const it = state.stock.find(s=>s.id==='s8'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/parle/.test(lower)) { const it = state.stock.find(s=>s.id==='s5'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/onion|vengayam|pyaaz/.test(lower)) { const it = state.stock.find(s=>s.id==='s10'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
     }
 
     if (items.length === 0) {
-      showVoiceCard('Could not find items', 'Try: “Bill two Tata Salt and half kilo Toor Dal, UPI”.', '<button class="btn secondary small" id="vcClose">Close</button>');
+      showVoiceCard('Could not find items', 'Try: “Bill two Tata Salt and half kilo Toor Dal, UPI”. Or say item names clearly.', '<button class="btn secondary small" id="vcClose">Close</button>');
       document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      speakText('I could not find those items. Please try again clearly.', els.ownerLang && els.ownerLang.value);
       return;
     }
     if (!payMode) {
@@ -411,16 +383,13 @@
     const linesHtml = items.map(i => `<div>${escapeHtml(i.item.name)} × ${i.qty} = ${formatINR(i.lineTotal.toFixed(0))}</div>`).join('');
     showVoiceCard(
       'Invoice draft (' + payMode + ') — NEEDS CONFIRMATION',
-      `<div style="font-size:1.2rem"><strong>Total: ${formatINR(total.toFixed(0))}</strong></div><div style="margin-top:8px">${linesHtml}</div><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">👇 Tap one button below (in this card) to confirm. Nothing is saved until you tap Confirm.</div>`,
-      `<button class="btn primary" id="vcConfirmBill" style="font-size:1rem;padding:14px 16px">✅ Confirm & ${payMode === 'UPI' ? 'Pay (Demo UPI)' : 'Complete (Cash)'}</button> <button class="btn ghost" id="vcCancelBill" style="font-size:1rem;padding:14px 16px">Cancel</button>`
+      `<div style="font-size:1.2rem"><strong>Total: ${formatINR(total.toFixed(0))}</strong></div><div style="margin-top:8px">${linesHtml}</div><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">Tap Confirm below. Nothing saved until you confirm.</div>`,
+      `<button class="btn primary" id="vcConfirmBill" style="font-size:1rem;padding:14px 16px">Confirm & ${payMode === 'UPI' ? 'Pay (Demo UPI)' : 'Complete (Cash)'}</button> <button class="btn ghost" id="vcCancelBill" style="font-size:1rem;padding:14px 16px">Cancel</button>`
     );
 
     document.getElementById('vcConfirmBill')?.addEventListener('click', () => {
-      if (payMode === 'UPI') {
-        simulateUpiPayment(total, items);
-      } else {
-        completeSale(total, items, 'Cash', true);
-      }
+      if (payMode === 'UPI') simulateUpiPayment(total, items);
+      else completeSale(total, items, 'Cash', true);
     });
     document.getElementById('vcCancelBill')?.addEventListener('click', () => clearVoiceCard('Cancelled.'));
   }
@@ -468,10 +437,10 @@
   }
 
   function handleDamageIntent(text) {
-    const lower = text.toLowerCase();
+    const t = normalizeSpeech(text);
     const item = findItemBySpeech(text);
     if (!item || item.needsClarification) {
-      showVoiceCard('Which item?', 'Please specify the item, e.g. “Mark three Amul Milk packets damaged today”.', '<button class="btn secondary small" id="vcClose">Close</button>');
+      showVoiceCard('Which item?', 'Say clearly, e.g. “Mark three Amul Milk packets damaged today”.', '<button class="btn secondary small" id="vcClose">Close</button>');
       document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
       return;
     }
@@ -479,9 +448,9 @@
     const loss = +(qty * item.price).toFixed(2);
     showVoiceCard(
       'Stock shrinkage — NEEDS CONFIRMATION',
-      `Mark <strong>${qty} × ${escapeHtml(item.name)}</strong> damaged today.<br>Value: <strong>${formatINR(loss)}</strong><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">👇 Tap Confirm below. Not saved until you confirm.</div>`,
+      `Mark <strong>${qty} × ${escapeHtml(item.name)}</strong> damaged today.<br>Value: <strong>${formatINR(loss)}</strong><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">Tap Confirm below. Not saved until you confirm.</div>`,
       `<label style="display:flex;align-items:center;gap:8px;width:100%;margin-bottom:8px"><input type="checkbox" id="flagSupplier"> Flag for Supplier Claim</label>
-       <button class="btn primary" id="vcConfirmDamage" style="font-size:1rem;padding:14px 16px">✅ Confirm Damage</button>
+       <button class="btn primary" id="vcConfirmDamage" style="font-size:1rem;padding:14px 16px">Confirm Damage</button>
        <button class="btn ghost" id="vcCancelDamage" style="font-size:1rem;padding:14px 16px">Cancel</button>`
     );
     document.getElementById('vcConfirmDamage')?.addEventListener('click', () => {
@@ -494,7 +463,7 @@
       saveState('Shrinkage saved');
       showVoiceCard('Saved', `Shrinkage recorded: ${formatINR(loss)}${flagged ? ' (flagged for supplier claim)' : ''}.`, '<button class="btn secondary" id="vcClose">Done</button>');
       document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
-      speakText(`Marked ${qty} ${item.name} damaged.`, els.ownerLang.value);
+      speakText(`Marked ${qty} ${item.name} damaged.`, els.ownerLang && els.ownerLang.value);
     });
     document.getElementById('vcCancelDamage')?.addEventListener('click', () => clearVoiceCard('Cancelled.'));
   }
