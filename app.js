@@ -1,0 +1,872 @@
+(function () {
+  const STORAGE_KEY = 'wosov_state_v1';
+  const UNDO_WINDOW_MS = 10000;
+
+  const defaultState = {
+    stock: [
+      { id: 's1', name: 'Aashirvaad Atta', synonyms: ['atta', 'aashirvaad atta', 'aata'], unitType: 'kg', qty: 18, price: 260, reorderLevel: 10, expiry: addDays(10) },
+      { id: 's2', name: 'Tata Salt', synonyms: ['tata salt', 'salt', 'uppu'], unitType: 'packet', qty: 24, price: 28, reorderLevel: 12, expiry: addDays(120) },
+      { id: 's3', name: 'Amul Milk', synonyms: ['amul milk', 'amul'], unitType: 'packet', qty: 8, price: 30, reorderLevel: 10, expiry: addDays(2) },
+      { id: 's4', name: 'Aavin Milk', synonyms: ['aavin milk', 'aavin'], unitType: 'packet', qty: 11, price: 29, reorderLevel: 10, expiry: addDays(4) },
+      { id: 's5', name: 'Parle-G', synonyms: ['parle g', 'parleg', 'parle-g', 'biscuit'], unitType: 'packet', qty: 40, price: 10, reorderLevel: 15, expiry: addDays(45) },
+      { id: 's6', name: 'Sunflower Oil', synonyms: ['sunflower oil', 'oil', 'cooking oil'], unitType: 'l', qty: 6, price: 165, reorderLevel: 6, expiry: addDays(90) },
+      { id: 's7', name: 'Ponni Rice', synonyms: ['ponni rice', 'rice', 'chawal', 'arisi', 'ponni'], unitType: 'kg', qty: 35, price: 72, reorderLevel: 20, expiry: addDays(180) },
+      { id: 's8', name: 'Toor Dal', synonyms: ['toor dal', 'dal', 'tuvar dal', 'thuvaram paruppu', 'paruppu'], unitType: 'kg', qty: 12, price: 170, reorderLevel: 8, expiry: addDays(150) },
+      { id: 's9', name: 'Sugar', synonyms: ['sugar', 'cheeni', 'sakkarai'], unitType: 'kg', qty: 14, price: 46, reorderLevel: 10, expiry: addDays(200) },
+      { id: 's10', name: 'Onions', synonyms: ['onion', 'onions', 'pyaaz', 'vengayam'], unitType: 'kg', qty: 9, price: 38, reorderLevel: 12, expiry: addDays(5) }
+    ],
+    suppliers: [
+      { name: 'Sri Lakshmi Traders', phone: '+91 98765 11001', items: ['Ponni Rice', 'Sugar', 'Toor Dal'] },
+      { name: 'Kaveri Distributors', phone: '+91 98765 11002', items: ['Aashirvaad Atta', 'Sunflower Oil', 'Tata Salt'] },
+      { name: 'Fresh Dairy Link', phone: '+91 98765 11003', items: ['Amul Milk', 'Aavin Milk'] }
+    ],
+    salesToday: [],
+    shrinkage: [],
+    customerOrders: [],
+    supplierOrders: [],
+    actions: [],
+    cashToday: 0,
+    upiToday: 0,
+    creditToday: 0,
+    pendingSync: false
+  };
+
+  let state = loadState();
+  if (!state || !state.stock || state.stock.length === 0) {
+    state = cloneDefault();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e){}
+  }
+  let undoStack = null;
+  let undoTimer = null;
+
+  const els = {
+    tabs: document.querySelectorAll('.tab-btn'),
+    panels: document.querySelectorAll('.tab-panel'),
+    ownerLang: document.getElementById('ownerLang'),
+    customerLang: document.getElementById('customerLang'),
+    offlinePill: document.getElementById('offlinePill'),
+    metricSales: document.getElementById('metricSales'),
+    metricTxn: document.getElementById('metricTxn'),
+    metricCash: document.getElementById('metricCash'),
+    metricUpi: document.getElementById('metricUpi'),
+    metricCredit: document.getElementById('metricCredit'),
+    metricStockValue: document.getElementById('metricStockValue'),
+    metricLowStock: document.getElementById('metricLowStock'),
+    metricShrinkage: document.getElementById('metricShrinkage'),
+    metricOrders: document.getElementById('metricOrders'),
+    alertsRow: document.getElementById('alertsRow'),
+    recentActions: document.getElementById('recentActions'),
+    voiceStateText: document.getElementById('voiceStateText'),
+    voiceCardTitle: document.getElementById('voiceCardTitle'),
+    voiceCardBody: document.getElementById('voiceCardBody'),
+    voiceCardActions: document.getElementById('voiceCardActions'),
+    heardText: document.getElementById('heardText'),
+    stockGrid: document.getElementById('stockGrid'),
+    supplierList: document.getElementById('supplierList'),
+    poList: document.getElementById('poList'),
+    salesList: document.getElementById('salesList'),
+    shrinkList: document.getElementById('shrinkList'),
+    micBtn: document.getElementById('micBtn'),
+    micLabel: document.getElementById('micLabel'),
+    micHint: document.getElementById('micHint'),
+    undoToast: document.getElementById('undoToast'),
+    undoBtn: document.getElementById('undoBtn'),
+    custHindi: document.getElementById('custHindi'),
+    custToTamil: document.getElementById('custToTamil'),
+    ownerTamilReply: document.getElementById('ownerTamilReply'),
+    ownerToHindi: document.getElementById('ownerToHindi'),
+    btnTranslateDemo: document.getElementById('btnTranslateDemo'),
+    btnSaveCustOrder: document.getElementById('btnSaveCustOrder'),
+    connectivityHint: document.getElementById('connectivityHint'),
+    lastSync: document.getElementById('lastSync')
+  };
+
+  function addDays(n) {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function cloneDefault() {
+    try { return JSON.parse(JSON.stringify(defaultState)); } catch(e) { return defaultState; }
+  }
+  function loadState() {
+    try {
+      if (!localStorage.getItem('wosov_reset_v2')) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.setItem('wosov_reset_v2', '1');
+      }
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return cloneDefault();
+      const parsed = JSON.parse(raw);
+      const base = cloneDefault();
+      if (parsed && Array.isArray(parsed.stock) && parsed.stock.length >= 5) base.stock = parsed.stock;
+      if (!base.stock || base.stock.length === 0) base.stock = cloneDefault().stock;
+      if (parsed && Array.isArray(parsed.suppliers) && parsed.suppliers.length > 0) base.suppliers = parsed.suppliers;
+      if (!base.suppliers || base.suppliers.length === 0) base.suppliers = cloneDefault().suppliers;
+      base.salesToday = Array.isArray(parsed && parsed.salesToday) ? parsed.salesToday : base.salesToday;
+      base.shrinkage = Array.isArray(parsed && parsed.shrinkage) ? parsed.shrinkage : base.shrinkage;
+      base.customerOrders = Array.isArray(parsed && parsed.customerOrders) ? parsed.customerOrders : base.customerOrders;
+      base.supplierOrders = Array.isArray(parsed && parsed.supplierOrders) ? parsed.supplierOrders : base.supplierOrders;
+      base.actions = Array.isArray(parsed && parsed.actions) ? parsed.actions : base.actions;
+      if (parsed && typeof parsed.cashToday === 'number') base.cashToday = parsed.cashToday;
+      if (parsed && typeof parsed.upiToday === 'number') base.upiToday = parsed.upiToday;
+      if (parsed && typeof parsed.creditToday === 'number') base.creditToday = parsed.creditToday;
+      return base;
+    } catch (e) {
+      try { localStorage.removeItem(STORAGE_KEY); } catch(e2){}
+      return cloneDefault();
+    }
+  }
+
+  function saveState(pushUndoLabel) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (pushUndoLabel) showUndo(pushUndoLabel);
+    renderAll();
+  }
+
+  function showUndo(label) {
+    undoStack = JSON.stringify(state);
+    els.undoToast.classList.add('show');
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => {
+      els.undoToast.classList.remove('show');
+      undoStack = null;
+    }, UNDO_WINDOW_MS);
+  }
+
+  function doUndo() {
+    if (!undoStack) return;
+    try {
+      state = JSON.parse(undoStack);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      undoStack = null;
+      els.undoToast.classList.remove('show');
+      renderAll();
+      speakText('Last action undone.', els.ownerLang.value);
+      addAction('Undo applied');
+    } catch (e) {}
+  }
+  els.undoBtn.addEventListener('click', doUndo);
+  els.undoBtn.addEventListener('touchend', (e) => { e.preventDefault(); doUndo(); }, { passive: false });
+
+  function addAction(text) {
+    state.actions.unshift({ text, at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) });
+    state.actions = state.actions.slice(0, 8);
+  }
+
+  // Tabs
+  function activateTab(btn) {
+    els.tabs.forEach(b => b.classList.remove('active'));
+    els.panels.forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const panel = document.getElementById('tab-' + btn.dataset.tab);
+    if (panel) panel.classList.add('active');
+  }
+  els.tabs.forEach(btn => {
+    btn.addEventListener('click', () => activateTab(btn));
+    btn.addEventListener('touchend', (e) => { e.preventDefault(); activateTab(btn); }, { passive: false });
+  });
+
+  // Network simulation
+  function updateNetwork() {
+    const online = navigator.onLine;
+    els.offlinePill.textContent = online ? 'Online' : 'Offline';
+    els.offlinePill.classList.toggle('off', !online);
+    els.connectivityHint.textContent = online ? 'All changes saved locally' : 'Offline, awaiting synchronisation';
+    if (!online) {
+      state.pendingSync = true;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+  }
+  window.addEventListener('online', updateNetwork);
+  window.addEventListener('offline', updateNetwork);
+
+  function formatINR(n) {
+    return '₹' + Number(n).toLocaleString('en-IN');
+  }
+
+  function findItemBySpeech(text) {
+    const t = text.toLowerCase();
+    let candidates = state.stock.filter(it =>
+      t.includes(it.name.toLowerCase()) || it.synonyms.some(s => t.includes(s))
+    );
+    // milk clarification: if says milk but not specifying, ask
+    if (t.includes('milk') && !t.includes('amul') && !t.includes('aavin')) {
+      return { needsClarification: 'milk' };
+    }
+    if (candidates.length === 0) return null;
+    return candidates[0];
+  }
+
+  function parseQty(text, item) {
+    const t = text.toLowerCase();
+    let qty = 1;
+    const numWords = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, do:2, teen:3, char:4, paanch:5 };
+    for (const [w,n] of Object.entries(numWords)) {
+      if (new RegExp('\\b' + w + '\\b').test(t)) { qty = n; break; }
+    }
+    const digitMatch = t.match(/(\d+(?:\.\d+)?)/);
+    if (digitMatch) qty = parseFloat(digitMatch[1]);
+
+    if (/\bhalf\b/.test(t) || /\b1\/2\b/.test(t) || /\baadha\b/.test(t) || /\bara\b|\barai\b/.test(t)) {
+      if (/\bpaav\b/.test(t)) qty = 0.25;
+      else qty = 0.5;
+    }
+    if (item && item.unitType === 'packet') {
+      const packMatch = t.match(/(\d+)\s*(packet|packets|pkt)/i);
+      if (packMatch) qty = parseInt(packMatch[1], 10);
+      if (/\bdo packet\b|\btwo packet\b|\b2 packet/.test(t)) qty = qty || 2;
+      if (/\bthree packet\b|\b3 packet/.test(t)) qty = 3;
+    }
+    return qty || 1;
+  }
+
+  function speakText(text, lang) {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.speak === 'function') {
+        setMicState('speaking');
+        window.AndroidBridge.speak(text, lang || 'en-IN');
+        setTimeout(() => setMicState('idle'), Math.min(12000, (text || '').length * 80 + 800));
+        return;
+      }
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang || 'en-IN';
+      u.rate = 0.95;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      setMicState('speaking');
+      u.onend = () => setMicState('idle');
+    } catch (e) {
+      console.warn('TTS not available', e);
+      setMicState('idle');
+    }
+  }
+
+  function setMicState(stateName) {
+    els.micBtn.classList.remove('idle','listening','card','speaking');
+    if (stateName === 'listening') {
+      els.micBtn.classList.add('listening');
+      els.micLabel.textContent = 'Listening...';
+      els.micHint.textContent = handsfreeMode ? 'Hands-free on: speak anytime' : 'Speak clearly';
+      els.voiceStateText.textContent = handsfreeMode ? 'Hands-free listening' : 'Listening';
+    } else if (stateName === 'card') {
+      els.micBtn.classList.add('card');
+      els.micLabel.textContent = 'Confirm on card';
+      els.micHint.textContent = 'Tap Confirm/Cancel in the voice card';
+      els.voiceStateText.textContent = 'Awaiting confirmation';
+    } else if (stateName === 'speaking') {
+      els.micBtn.classList.add('speaking');
+      els.micLabel.textContent = 'Speaking';
+      els.micHint.textContent = 'WOSOV replying (phone speaker)';
+      els.voiceStateText.textContent = 'Speaking';
+    } else {
+      els.micBtn.classList.add('idle');
+      els.micLabel.textContent = handsfreeMode ? 'Hands-free on' : 'Push to talk';
+      els.micHint.textContent = handsfreeMode ? 'Say “Hey WOSOV…” or commands' : 'Tap mic or use Hands-free';
+      els.voiceStateText.textContent = 'Mic idle';
+    }
+  }
+
+  // Voice recognition (Web Speech API)
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognizer = null;
+  if (SpeechRecognition) {
+    recognizer = new SpeechRecognition();
+    recognizer.continuous = false;
+    recognizer.interimResults = false;
+    recognizer.maxAlternatives = 1;
+  }
+
+  function showVoiceCard(title, body, actionsHtml) {
+    // switch to Voice tab so user sees the card
+    const voiceTab = document.querySelector('[data-tab="voice"]');
+    const voicePanel = document.getElementById('tab-voice');
+    if (voiceTab && voicePanel) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      voiceTab.classList.add('active');
+      voicePanel.classList.add('active');
+    }
+    els.voiceCardTitle.textContent = title;
+    els.voiceCardBody.innerHTML = body;
+    els.voiceCardActions.innerHTML = actionsHtml || '<div class="muted" style="font-weight:700">No actions here. Speak again or use tabs.</div>';
+    // force scroll to card on mobile
+    setTimeout(() => {
+      const vc = document.getElementById('voiceCard');
+      if (vc && vc.scrollIntoView) vc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    setMicState('card');
+  }
+
+  function clearVoiceCard(msg) {
+    els.voiceCardTitle.textContent = 'Ready';
+    els.voiceCardBody.textContent = msg || 'Press the mic and speak. WOSOV will draft actions for your confirmation.';
+    els.voiceCardActions.innerHTML = '';
+    setMicState('idle');
+  }
+
+  function handleVoiceCommand(text) {
+    const lower = text.toLowerCase().trim();
+    els.heardText.textContent = text;
+
+    if (/\b(help|what can you do|what all|features|capabilities)\b/.test(lower)) {
+      showHelpCard();
+      return;
+    }
+    if (/\b(show|open)\s+(stock|inventory)\b/.test(lower)) {
+      switchTab('stock');
+      speakText('Showing stock.', els.ownerLang.value);
+      showVoiceCard('Stock', 'Switched to Stock tab.', '<button class="btn secondary" id="vcClose">Done</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      return;
+    }
+    if (/\b(show|open)\s+(sales|sales and shrinkage|shrinkage)\b/.test(lower)) {
+      switchTab('sales');
+      speakText('Showing sales and shrinkage.', els.ownerLang.value);
+      showVoiceCard('Sales & Shrinkage', 'Switched to Sales & Shrinkage tab.', '<button class="btn secondary" id="vcClose">Done</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      return;
+    }
+    if (/\b(show|open)\s+(orders|suppliers)\b/.test(lower)) {
+      switchTab('orders');
+      speakText('Showing orders and suppliers.', els.ownerLang.value);
+      showVoiceCard('Orders & Suppliers', 'Switched to Orders & Suppliers tab.', '<button class="btn secondary" id="vcClose">Done</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      return;
+    }
+    if (/\b(show|open|go to)\s*(voice|home|dashboard)\b/.test(lower)) {
+      switchTab('voice');
+      speakText('Showing voice dashboard.', els.ownerLang.value);
+      clearVoiceCard('Back to Voice dashboard.');
+      return;
+    }
+    if (/\b(read|tell)\s*(alerts|warnings)\b/.test(lower) || /\bany alerts\b/.test(lower)) {
+      speakWarningsVoice();
+      return;
+    }
+    // Billing: "bill ... upi/cash"
+    if (/\bbill\b/.test(lower) || /\binvoice\b/.test(lower) || /\bcreate bill\b/.test(lower)) {
+      handleBillingIntent(text);
+      return;
+    }
+    // Damage: "mark ... damaged"
+    if (/mark .*damaged|damaged today|damage\b/.test(lower)) {
+      handleDamageIntent(text);
+      return;
+    }
+    // Simple reorder query
+    if (/reorder|low stock|expire|expiry/.test(lower)) {
+      speakWarningsVoice();
+      return;
+    }
+    showVoiceCard('Not sure yet', 'I heard: "' + escapeHtml(text) + '". Say “help” to hear what I can do, or try “Bill two Tata Salt and half kilo Toor Dal, UPI”.', '<button class="btn secondary" id="vcHelp">Help</button> <button class="btn ghost" id="vcClose">Close</button>');
+    document.getElementById('vcHelp')?.addEventListener('click', () => showHelpCard());
+    document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+  }
+
+  function handleBillingIntent(text) {
+    const lower = text.toLowerCase();
+    const payMode = /\bupi\b/.test(lower) ? 'UPI' : (/\bcash\b/.test(lower) ? 'Cash' : null);
+
+    const items = [];
+    // detect tata salt
+    if (/\btata salt\b|\bsalt\b/.test(lower)) {
+      const it = state.stock.find(s => s.id === 's2');
+      const qty = parseQty(text, it);
+      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
+    }
+    // detect toor dal
+    if (/\btoor dal\b|\btuvar\b|\bdal\b|\bparuppu\b/.test(lower)) {
+      const it = state.stock.find(s => s.id === 's8');
+      const qty = parseQty(text, it);
+      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
+    }
+    // detect parle
+    if (/parle/.test(lower)) {
+      const it = state.stock.find(s => s.id === 's5');
+      const qty = parseQty(text, it);
+      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
+    }
+    // detect onions
+    if (/onion|vengayam|pyaaz/.test(lower)) {
+      const it = state.stock.find(s => s.id === 's10');
+      const qty = parseQty(text, it);
+      if (it) items.push({ item: it, qty, lineTotal: qty * it.price });
+    }
+
+    if (items.length === 0) {
+      showVoiceCard('Could not find items', 'Try: “Bill two Tata Salt and half kilo Toor Dal, UPI”.', '<button class="btn secondary small" id="vcClose">Close</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      return;
+    }
+    if (!payMode) {
+      showVoiceCard('Payment mode?', 'Do you want UPI or Cash?', '<button class="btn primary small" id="vcUpi">UPI</button> <button class="btn secondary small" id="vcCash">Cash</button>');
+      document.getElementById('vcUpi')?.addEventListener('click', () => { handleBillingIntent(text + ' UPI'); });
+      document.getElementById('vcCash')?.addEventListener('click', () => { handleBillingIntent(text + ' cash'); });
+      return;
+    }
+
+    const total = items.reduce((a, b) => a + b.lineTotal, 0);
+    const linesHtml = items.map(i => `<div>${escapeHtml(i.item.name)} × ${i.qty} = ${formatINR(i.lineTotal.toFixed(0))}</div>`).join('');
+    showVoiceCard(
+      'Invoice draft (' + payMode + ') — NEEDS CONFIRMATION',
+      `<div style="font-size:1.2rem"><strong>Total: ${formatINR(total.toFixed(0))}</strong></div><div style="margin-top:8px">${linesHtml}</div><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">👇 Tap one button below (in this card) to confirm. Nothing is saved until you tap Confirm.</div>`,
+      `<button class="btn primary" id="vcConfirmBill" style="font-size:1rem;padding:14px 16px">✅ Confirm & ${payMode === 'UPI' ? 'Pay (Demo UPI)' : 'Complete (Cash)'}</button> <button class="btn ghost" id="vcCancelBill" style="font-size:1rem;padding:14px 16px">Cancel</button>`
+    );
+
+    document.getElementById('vcConfirmBill')?.addEventListener('click', () => {
+      if (payMode === 'UPI') {
+        simulateUpiPayment(total, items);
+      } else {
+        completeSale(total, items, 'Cash', true);
+      }
+    });
+    document.getElementById('vcCancelBill')?.addEventListener('click', () => clearVoiceCard('Cancelled.'));
+  }
+
+  function simulateUpiPayment(amount, items) {
+    showVoiceCard('Waiting for UPI (Soundbox)...', 'Simulating authorised in-store payment event...', '');
+    setTimeout(() => {
+      const event = { amount: amount, at: new Date().toISOString(), ref: 'UPI' + Math.floor(100000 + Math.random() * 900000) };
+      // Compare: must match
+      if (Math.abs(event.amount - amount) > 0.01) {
+        showVoiceCard('Payment mismatch', `<span style="color:var(--warn);font-weight:700">Mismatch!</span> Invoice ${formatINR(amount)} vs received ${formatINR(event.amount)}. Sale not completed.`, '<button class="btn secondary small" id="vcClose">Close</button>');
+        document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+        return;
+      }
+      completeSale(amount, items, 'UPI', true, event);
+    }, 1400);
+  }
+
+  function completeSale(total, items, mode, confirmed, payEvent) {
+    if (!confirmed) return;
+    // update stock
+    items.forEach(line => {
+      const idx = state.stock.findIndex(s => s.id === line.item.id);
+      if (idx >= 0) {
+        state.stock[idx].qty = Math.max(0, +(state.stock[idx].qty - line.qty).toFixed(2));
+      }
+    });
+    const sale = {
+      id: 'sale_' + Date.now(),
+      total,
+      mode,
+      items: items.map(i => ({ name: i.item.name, qty: i.qty })),
+      at: new Date().toLocaleString('en-IN')
+    };
+    state.salesToday.unshift(sale);
+    if (mode === 'UPI') state.upiToday += total;
+    else state.cashToday += total;
+
+    addAction(`Sale ${formatINR(total)} via ${mode}`);
+    saveState('Sale saved');
+    const msgTa = `Payment was made by ${mode}. Stock has been updated.`;
+    showVoiceCard('Sale completed', `✅ ${msgTa}<div class="muted" style="margin-top:8px">${payEvent ? 'Soundbox ref: ' + payEvent.ref : 'Cash confirmed by you.'}</div>`, '<button class="btn secondary small" id="vcClose">Done</button>');
+    document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+    speakText(msgTa, 'ta-IN');
+  }
+
+  function handleDamageIntent(text) {
+    const lower = text.toLowerCase();
+    const item = findItemBySpeech(text);
+    if (!item || item.needsClarification) {
+      showVoiceCard('Which item?', 'Please specify the item, e.g. “Mark three Amul Milk packets damaged today”.', '<button class="btn secondary small" id="vcClose">Close</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      return;
+    }
+    const qty = parseQty(text, item) || 1;
+    const loss = +(qty * item.price).toFixed(2);
+    showVoiceCard(
+      'Stock shrinkage — NEEDS CONFIRMATION',
+      `Mark <strong>${qty} × ${escapeHtml(item.name)}</strong> damaged today.<br>Value: <strong>${formatINR(loss)}</strong><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">👇 Tap Confirm below. Not saved until you confirm.</div>`,
+      `<label style="display:flex;align-items:center;gap:8px;width:100%;margin-bottom:8px"><input type="checkbox" id="flagSupplier"> Flag for Supplier Claim</label>
+       <button class="btn primary" id="vcConfirmDamage" style="font-size:1rem;padding:14px 16px">✅ Confirm Damage</button>
+       <button class="btn ghost" id="vcCancelDamage" style="font-size:1rem;padding:14px 16px">Cancel</button>`
+    );
+    document.getElementById('vcConfirmDamage')?.addEventListener('click', () => {
+      const flagged = document.getElementById('flagSupplier')?.checked || false;
+      const rec = { id: 'sh_' + Date.now(), item: item.name, qty, loss, flagged, at: new Date().toLocaleString('en-IN') };
+      state.shrinkage.unshift(rec);
+      const idx = state.stock.findIndex(s => s.id === item.id);
+      if (idx >= 0) state.stock[idx].qty = Math.max(0, +(state.stock[idx].qty - qty).toFixed(2));
+      addAction(`Damaged ${qty} ${item.name}`);
+      saveState('Shrinkage saved');
+      showVoiceCard('Saved', `Shrinkage recorded: ${formatINR(loss)}${flagged ? ' (flagged for supplier claim)' : ''}.`, '<button class="btn secondary" id="vcClose">Done</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      speakText(`Marked ${qty} ${item.name} damaged.`, els.ownerLang.value);
+    });
+    document.getElementById('vcCancelDamage')?.addEventListener('click', () => clearVoiceCard('Cancelled.'));
+  }
+
+  function switchTab(tabId) {
+    const btn = document.querySelector('[data-tab="' + tabId + '"]');
+    if (!btn) return;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const panel = document.getElementById('tab-' + tabId);
+    if (panel) panel.classList.add('active');
+  }
+
+  function showHelpCard() {
+    const msg = 'You can say: Bill items with UPI or cash. Mark items damaged. Say read alerts. Say show stock, show sales, show orders. Say open voice.';
+    const hasWispr = window.AndroidBridge && typeof window.AndroidBridge.isWisprFlowInstalled === 'function' && window.AndroidBridge.isWisprFlowInstalled();
+    const wisprNote = hasWispr
+      ? '<div style="margin-top:10px;padding:10px;border-radius:10px;background:#edf7ef;border:1px solid #c9e3cf"><b>Wispr Flow detected.</b> For best Indian accents, use Wispr Flow Bubble/keyboard to dictate into apps; this WOSOV screen currently uses phone STT when you tap mic here.</div>'
+      : '<div style="margin-top:10px;padding:10px;border-radius:10px;background:#fff2e8;border:1px solid #efc7aa"><b>Better accuracy:</b> Install <b>Wispr Flow</b> (com.wispr.flowapp) from Play Store for natural accent dictation, then use it system-wide. Tap below to open its Play page.</div>';
+    showVoiceCard('What I can do (voice) + Whisper Flow', `
+      <ul style="margin:0;padding-left:18px;line-height:1.7">
+        <li><b>Billing:</b> “Bill two Tata Salt and half kilo Toor Dal, UPI” (or cash). Confirm on card.</li>
+        <li><b>Damage:</b> “Mark three Amul Milk packets damaged today”. Confirm on card.</li>
+        <li><b>Alerts:</b> “Read alerts”. <b>Navigate:</b> “Show stock/sales/orders/voice”.</li>
+        <li><b>Languages:</b> Set <b>Store Owner / Voice</b> (Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Urdu, Odia, Assamese, English). For best accent, use <b>Wispr Flow</b> (open button), dictate, then return and confirm here.</li>
+      </ul>
+      ${wisprNote}
+      <div class="muted" style="margin-top:8px">Say <b>“Hey WOSOV”</b> then command (hands-free) or tap mic. Always confirm actions on the card.</div>
+    `, (hasWispr ? '' : '<button class="btn primary" id="vcOpenWispr">Open Wispr Flow (Play Store)</button> ') + '<button class="btn secondary" id="vcClose">Done</button>');
+    document.getElementById('vcOpenWispr')?.addEventListener('click', () => {
+      if (window.AndroidBridge && window.AndroidBridge.openWisprFlow) window.AndroidBridge.openWisprFlow();
+    });
+    document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+    speakText(msg, els.ownerLang.value);
+  }
+
+  function speakWarningsVoice() {
+    const warns = getWarnings();
+    const top3 = warns.slice(0, 3).map(w => w.text).join('. ');
+    const msg = top3 || 'No urgent warnings.';
+    speakText(msg, els.ownerLang.value);
+    showVoiceCard('Voice summary', escapeHtml(msg), '<button class="btn secondary" id="vcClose">Close</button>');
+    document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+  }
+
+  function getWarnings() {
+    const warns = [];
+    const today = new Date();
+    state.stock.forEach(it => {
+      const exp = new Date(it.expiry);
+      const days = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+      if (days <= 3) warns.push({ type: 'bad', text: `${it.name} expires in ${days} day(s).` });
+      else if (it.qty <= it.reorderLevel) warns.push({ type: 'warn', text: `${it.name} low stock (${it.qty} left). Reorder soon.` });
+    });
+    return warns;
+  }
+
+  let handsfreeMode = false;
+
+  function processHeardText(text) {
+    if (!text) return;
+    const lower = text.toLowerCase().trim();
+    // wake word: hey wosov / wosov
+    if (/\bhey wosov\b/.test(lower) || /^\bwosov\b/.test(lower)) {
+      const stripped = lower.replace(/^hey wosov[,\s]*/i, '').replace(/^wosov[,\s]*/i, '').trim();
+      if (stripped.length > 2) {
+        handleVoiceCommand(stripped);
+        return;
+      }
+      speakText('Yes, I am listening.', els.ownerLang.value);
+      showVoiceCard('Listening...', 'Say your command now (e.g. “Bill two Tata Salt, UPI”).', '');
+      return;
+    }
+    // if handsfree on, treat any speech as command
+    if (handsfreeMode) {
+      handleVoiceCommand(text);
+    } else {
+      handleVoiceCommand(text);
+    }
+  }
+
+  // Android native STT bridge callbacks
+  window.onAndroidSpeechResult = function (text) {
+    setMicState('idle');
+    if (!text) {
+      if (handsfreeMode) {
+        setTimeout(() => startNativeListening(), 600);
+        return;
+      }
+      showVoiceCard('No speech', 'Did not catch that. Try again.', '<button class="btn secondary small" id="vcClose">Close</button>');
+      document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+      return;
+    }
+    els.heardText.textContent = text;
+    processHeardText(text);
+    if (handsfreeMode) {
+      setTimeout(() => startNativeListening(), 900);
+    }
+  };
+  window.onAndroidSpeechError = function (err) {
+    setMicState('idle');
+    if (handsfreeMode) {
+      setTimeout(() => startNativeListening(), 1200);
+      return;
+    }
+    showVoiceCard('Mic error', 'Could not capture audio. Check microphone permission.', '<button class="btn secondary small" id="vcClose">Close</button>');
+    document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
+  };
+
+  function startNativeListening() {
+    const lang = (els && els.ownerLang && els.ownerLang.value) || 'en-IN';
+    if (window.AndroidBridge && typeof window.AndroidBridge.startListening === 'function') {
+      setMicState('listening');
+      try {
+        window.AndroidBridge.startListening(lang);
+      } catch (e) {
+        setMicState('idle');
+      }
+    } else if (typeof recognizer !== 'undefined' && recognizer) {
+      try {
+        recognizer.lang = lang;
+        recognizer.start();
+        setMicState('listening');
+      } catch (e) {
+        setMicState('idle');
+      }
+    } else {
+      try { alert('Speech recognition not supported.'); } catch(e){}
+    }
+  }
+  window.wosovStartMic = function(){ try{ handsfreeMode=false; startNativeListening(); }catch(e){ alert('mic err '+e); } };
+  window.wosovToggleHandsfree = function(){ try{ toggleHandsfree(); }catch(e){ alert('hf err '+e); } };
+  window.wosovOpenWispr = function(){ try{ openWisprTap(); }catch(e){ alert('wispr err '+e); } };
+
+  // Mic click
+  function onMicTap() { handsfreeMode = false; startNativeListening(); }
+  els.micBtn.addEventListener('click', onMicTap);
+  els.micBtn.addEventListener('touchend', (e) => { e.preventDefault(); onMicTap(); }, { passive: false });
+
+  if (recognizer) {
+    recognizer.onresult = (ev) => {
+      const text = ev.results[0][0].transcript;
+      const conf = ev.results[0][0].confidence || 1;
+      if (conf < 0.25) {
+        speakText('Speak up and move nearer.', els.ownerLang.value);
+        setMicState('idle');
+        if (handsfreeMode) setTimeout(() => startNativeListening(), 1200);
+        return;
+      }
+      processHeardText(text);
+      if (handsfreeMode) setTimeout(() => startNativeListening(), 1000);
+    };
+    recognizer.onerror = (ev) => {
+      setMicState('idle');
+      if (handsfreeMode) setTimeout(() => startNativeListening(), 1500);
+    };
+    recognizer.onend = () => {
+      if (!handsfreeMode && els.micBtn.classList.contains('listening')) setMicState('idle');
+    };
+  }
+
+  // Translation demo (fixed mappings)
+  const hinToTam = {
+    'mujhe do packet parle-g aur aadha kilo cheeni chahiye': 'எனக்கு இரண்டு பார்லே-ஜி பாக்கெட் மற்றும் அரை கிலோ சர்க்கரை வேண்டும். (இருப்பு விலை: Parle-G ₹10, Sugar ₹46/kg)'
+  };
+  const tamToHin = {
+    'irukku, kaalai ku vanthu eduthukkonga': 'हां है, सुबह आकर ले जाइए।'
+  };
+
+  function doTranslateDemo() {
+    const h = (els.custHindi.value || '').trim().toLowerCase();
+    const t = (els.ownerTamilReply.value || '').trim().toLowerCase();
+    els.custToTamil.textContent = hinToTam[h] || 'எனக்கு 2 Parle-G மற்றும் 0.5kg சர்க்கரை வேண்டும். (விலை: Parle-G ₹10, Sugar ₹46/kg)';
+    els.ownerToHindi.textContent = tamToHin[t] || 'हां उपलब्ध है, सुबह आकर ले लीजिए।';
+  }
+  els.btnTranslateDemo.addEventListener('click', doTranslateDemo);
+  els.btnTranslateDemo.addEventListener('touchend', (e) => { e.preventDefault(); doTranslateDemo(); }, { passive: false });
+  function doSaveCustOrder() {
+    try {
+      const rec = {
+        id: 'co_' + Date.now(),
+        from: (els.custHindi && els.custHindi.value || '').trim(),
+        shownTamil: (els.custToTamil && els.custToTamil.textContent) || '',
+        replyTamil: (els.ownerTamilReply && els.ownerTamilReply.value || '').trim(),
+        replyHindi: (els.ownerToHindi && els.ownerToHindi.textContent) || '',
+        at: new Date().toLocaleString('en-IN')
+      };
+      state.customerOrders.unshift(rec);
+      addAction('Customer order saved');
+      saveState('Customer order saved');
+      if (typeof speakText === 'function') speakText('Customer order saved.', (els.ownerLang && els.ownerLang.value) || 'en-IN');
+    } catch (e) { alert('Save err: ' + e); }
+  }
+  window.wosovSaveCustOrder = doSaveCustOrder;
+  if (els.btnSaveCustOrder) {
+    els.btnSaveCustOrder.addEventListener('click', doSaveCustOrder);
+    els.btnSaveCustOrder.addEventListener('touchend', (e) => { e.preventDefault(); doSaveCustOrder(); }, { passive: false });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function renderAll() {
+    // metrics
+    const salesTodayTotal = state.salesToday.reduce((a,s) => a + s.total, 0);
+    els.metricSales.textContent = formatINR(salesTodayTotal.toFixed(0));
+    els.metricTxn.textContent = state.salesToday.length + ' transactions';
+    els.metricCash.textContent = formatINR(state.cashToday.toFixed(0));
+    els.metricUpi.textContent = formatINR(state.upiToday.toFixed(0));
+    els.metricCredit.textContent = formatINR(state.creditToday.toFixed(0));
+    const stockValue = state.stock.reduce((a,it) => a + (it.qty * it.price), 0);
+    els.metricStockValue.textContent = formatINR(stockValue.toFixed(0));
+    const lowCount = state.stock.filter(it => it.qty <= it.reorderLevel).length;
+    els.metricLowStock.textContent = lowCount + ' low stock';
+    const shrinkTotal = state.shrinkage.reduce((a,s) => a + (s.loss || 0), 0);
+    els.metricShrinkage.textContent = formatINR(shrinkTotal.toFixed(0));
+    els.metricOrders.textContent = (state.customerOrders.length + state.supplierOrders.length);
+
+    // alerts
+    const warns = getWarnings();
+    els.alertsRow.innerHTML = '';
+    if (warns.length === 0) {
+      els.alertsRow.innerHTML = '<div class="alert ok"><strong>All good</strong><div class="muted">No urgent reorder or expiry warnings.</div></div>';
+    } else {
+      warns.slice(0, 4).forEach(w => {
+        const div = document.createElement('div');
+        div.className = 'alert ' + (w.type === 'bad' ? 'bad' : 'warn');
+        div.innerHTML = `<strong>${w.type === 'bad' ? 'Expiry alert' : 'Low stock'}</strong><div>${escapeHtml(w.text)}</div>`;
+        els.alertsRow.appendChild(div);
+      });
+    }
+
+    // recent actions
+    els.recentActions.innerHTML = '';
+    (state.actions.length ? state.actions : [{ text: 'No recent actions yet.', at: '' }]).forEach(a => {
+      const li = document.createElement('li');
+      li.innerHTML = `<div>${escapeHtml(a.text)}</div>${a.at ? `<div class="time">${a.at}</div>` : ''}`;
+      els.recentActions.appendChild(li);
+    });
+
+    // stock grid
+    els.stockGrid.innerHTML = '';
+    state.stock.forEach(it => {
+      const exp = new Date(it.expiry);
+      const days = Math.ceil((exp - new Date()) / (1000 * 60 * 60 * 24));
+      const low = it.qty <= it.reorderLevel;
+      const card = document.createElement('div');
+      card.className = 'card stock-card';
+      card.innerHTML = `
+        <h4>${escapeHtml(it.name)}</h4>
+        <div class="pill-row">${it.synonyms.slice(0,3).map(s => `<span class="pill">${escapeHtml(s)}</span>`).join('')}</div>
+        <div class="stock-meta">
+          <div>Qty: <strong class="${low ? 'low' : ''}">${it.qty} ${it.unitType}</strong></div>
+          <div>Price: <strong>${formatINR(it.price)}</strong></div>
+          <div>Reorder at: ${it.reorderLevel} ${it.unitType}</div>
+          <div>Expiry: ${it.expiry} ${days <= 3 ? '<span class="low">(soon)</span>' : ''}</div>
+        </div>
+      `;
+      els.stockGrid.appendChild(card);
+    });
+
+    // suppliers
+    els.supplierList.innerHTML = '';
+    state.suppliers.forEach(su => {
+      const div = document.createElement('div');
+      div.className = 'list-item';
+      div.innerHTML = `<strong>${escapeHtml(su.name)}</strong><div class="muted">${escapeHtml(su.phone)}</div><div style="margin-top:6px">Sells: ${su.items.map(escapeHtml).join(', ')}</div>`;
+      els.supplierList.appendChild(div);
+    });
+
+    // purchase orders suggestion
+    els.poList.innerHTML = '';
+    const rice = state.stock.find(s => s.id === 's7');
+    if (rice && rice.qty <= rice.reorderLevel + 20) {
+      const div = document.createElement('div');
+      div.className = 'list-item';
+      div.innerHTML = `<strong>Suggested: 25kg Ponni Rice</strong><div class="muted">From Sri Lakshmi Traders</div>
+        <div class="row-actions"><button class="btn primary small" id="sendPO">Send</button></div>`;
+      els.poList.appendChild(div);
+      const sendBtn = document.getElementById('sendPO');
+      if (sendBtn) {
+        sendBtn.addEventListener('click', () => {
+          state.supplierOrders.unshift({ text: 'PO: 25kg Ponni Rice to Sri Lakshmi Traders', at: new Date().toLocaleString('en-IN') });
+          addAction('Supplier PO sent (25kg Ponni Rice)');
+          saveState('PO sent');
+          speakText('Purchase order sent to Sri Lakshmi Traders.', els.ownerLang.value);
+        });
+      }
+    } else {
+      els.poList.innerHTML = '<div class="muted">No urgent purchase orders.</div>';
+    }
+
+    // sales list
+    els.salesList.innerHTML = '';
+    (state.salesToday.length ? state.salesToday : [{ at: '', items: [], total: 0, mode: '—' }]).slice(0, 10).forEach(s => {
+      if (!s.at && s.total === 0) {
+        els.salesList.innerHTML = '<li class="muted">No sales yet today.</li>';
+        return;
+      }
+      const li = document.createElement('li');
+      li.innerHTML = `<div><strong>${formatINR(s.total)}</strong> via ${escapeHtml(s.mode)}</div><div class="muted">${(s.items||[]).map(i => `${escapeHtml(i.name)} x${i.qty}`).join(', ')}</div><div class="time">${escapeHtml(s.at)}</div>`;
+      els.salesList.appendChild(li);
+    });
+
+    // shrink list
+    els.shrinkList.innerHTML = '';
+    if (state.shrinkage.length === 0) {
+      els.shrinkList.innerHTML = '<li class="muted">No shrinkage recorded.</li>';
+    } else {
+      state.shrinkage.slice(0, 10).forEach(s => {
+        const li = document.createElement('li');
+        li.innerHTML = `<div><strong>${escapeHtml(s.item)}</strong> — ${s.qty} pcs (${formatINR(s.loss)})</div><div class="muted">${s.flagged ? 'Flagged for supplier claim' : 'No claim flag'}</div><div class="time">${escapeHtml(s.at)}</div>`;
+        els.shrinkList.appendChild(li);
+      });
+    }
+
+    els.lastSync.textContent = 'Last sync: ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    updateNetwork();
+  }
+
+  // init
+  try { state = loadState(); if(!state||!state.stock||!state.stock.length) state = cloneDefault(); } catch(e){ state = cloneDefault(); }
+  renderAll();
+  setMicState('idle');
+  try { if(els.btnTranslateDemo) els.btnTranslateDemo.click(); } catch(e){}
+  const hfBtn = document.getElementById('handsfreeBtn');
+  function toggleHandsfree() {
+    try {
+      handsfreeMode = !handsfreeMode;
+      const btn = document.getElementById('handsfreeBtn');
+      if (btn) {
+        btn.textContent = handsfreeMode ? 'Hands-free: On' : 'Hands-free: Off';
+        btn.classList.toggle('primary', handsfreeMode);
+        btn.classList.toggle('secondary', !handsfreeMode);
+      }
+      if (handsfreeMode) {
+        if (typeof speakText === 'function') speakText('Hands free mode on. Say Hey WOSOV or your command.', (els && els.ownerLang && els.ownerLang.value) || 'en-IN');
+        setTimeout(() => { try { startNativeListening(); } catch(e){} }, 800);
+      } else {
+        if (typeof speakText === 'function') speakText('Hands free mode off.', (els && els.ownerLang && els.ownerLang.value) || 'en-IN');
+      }
+      if (typeof setMicState === 'function') setMicState('idle');
+    } catch(e) { alert('Handsfree: '+e); }
+  }
+  window.wosovToggleHandsfree = toggleHandsfree;
+  if (hfBtn) {
+    hfBtn.addEventListener('click', toggleHandsfree);
+    hfBtn.addEventListener('touchend', (e) => { e.preventDefault(); toggleHandsfree(); }, { passive: false });
+  }
+  const openWispr = document.getElementById('btnOpenWispr');
+  function openWisprTap() {
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.openWisprFlow) window.AndroidBridge.openWisprFlow();
+      else window.open('https://play.google.com/store/apps/details?id=com.wispr.flowapp', '_blank');
+    } catch(e){ alert('Wispr: '+e); }
+  }
+  if (openWispr) {
+    openWispr.addEventListener('click', openWisprTap);
+    openWispr.addEventListener('touchend', (e) => { e.preventDefault(); openWisprTap(); }, { passive: false });
+  }
+  // Auto-speak risk summary (Whisper-flow demo: proactive voice)
+  setTimeout(() => {
+    try {
+      const warns = getWarnings();
+      if (warns.length > 0) {
+        const msg = 'Alerts. ' + warns.slice(0, 3).map(w => w.text).join('. ');
+        speakText(msg, els.ownerLang.value);
+      } else {
+        speakText('WOSOV ready. Say help to hear what I can do.', els.ownerLang.value);
+      }
+    } catch (e) {}
+  }, 1400);
+})();

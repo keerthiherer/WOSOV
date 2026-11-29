@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>WOSOV — Whisper One Shop One Voice</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-mark">W</div>
+        <div class="brand-text">
+          <h1>WOSOV</h1>
+          <p>Whisper • One Shop • One Voice</p>
+        </div>
+      </div>
+      <div class="top-controls">
+        <label class="select-wrap">
+          <span>Store Owner / Voice</span>
+          <select id="ownerLang">
+            <option value="en-IN" selected>English (India)</option>
+            <option value="hi-IN">Hindi</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="te-IN">Telugu</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="gu-IN">Gujarati</option>
+            <option value="pa-IN">Punjabi</option>
+            <option value="ur-IN">Urdu</option>
+            <option value="or-IN">Odia</option>
+            <option value="as-IN">Assamese</option>
+          </select>
+        </label>
+        <label class="select-wrap">
+          <span>Customer</span>
+          <select id="customerLang">
+            <option value="hi-IN" selected>Hindi</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="te-IN">Telugu</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="en-IN">English (India)</option>
+          </select>
+        </label>
+      </div>
+      <div class="status-chip" id="soundboxStatus">
+        <span class="dot"></span> Payment: Phone Speaker (Demo, Authorised)
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Main navigation">
+      <button class="tab-btn active" data-tab="voice" role="tab" onclick="(function(b){var tabs=document.querySelectorAll('.tab-btn');var panels=document.querySelectorAll('.tab-panel');tabs.forEach(function(x){x.classList.remove('active')});panels.forEach(function(x){x.classList.remove('active')});b.classList.add('active');var p=document.getElementById('tab-'+b.dataset.tab);if(p)p.classList.add('active');})(this)">Voice</button>
+      <button class="tab-btn" data-tab="stock" role="tab" onclick="(function(b){var tabs=document.querySelectorAll('.tab-btn');var panels=document.querySelectorAll('.tab-panel');tabs.forEach(function(x){x.classList.remove('active')});panels.forEach(function(x){x.classList.remove('active')});b.classList.add('active');var p=document.getElementById('tab-'+b.dataset.tab);if(p)p.classList.add('active');})(this)">Stock</button>
+      <button class="tab-btn" data-tab="orders" role="tab" onclick="(function(b){var tabs=document.querySelectorAll('.tab-btn');var panels=document.querySelectorAll('.tab-panel');tabs.forEach(function(x){x.classList.remove('active')});panels.forEach(function(x){x.classList.remove('active')});b.classList.add('active');var p=document.getElementById('tab-'+b.dataset.tab);if(p)p.classList.add('active');})(this)">Orders & Suppliers</button>
+      <button class="tab-btn" data-tab="sales" role="tab" onclick="(function(b){var tabs=document.querySelectorAll('.tab-btn');var panels=document.querySelectorAll('.tab-panel');tabs.forEach(function(x){x.classList.remove('active')});panels.forEach(function(x){x.classList.remove('active')});b.classList.add('active');var p=document.getElementById('tab-'+b.dataset.tab);if(p)p.classList.add('active');})(this)">Sales & Shrinkage</button>
+    </nav>
+
+    <main>
+      <!-- VOICE TAB -->
+      <section class="tab-panel active" id="tab-voice" role="tabpanel">
+        <div class="hero-strip">
+          <div>
+            <p class="eyebrow">Your whole shop. One voice.</p>
+            <h2>Speak naturally. WOSOV handles the rest.</h2>
+            <p class="sub">Try: “Bill two Tata Salt and half kilo Toor Dal, UPI.”</p>
+          </div>
+          <div class="offline-pill" id="offlinePill">Online</div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="card metric">
+            <p class="label">Sales today</p>
+            <p class="value" id="metricSales">₹0</p>
+            <p class="meta" id="metricTxn">0 transactions</p>
+          </div>
+          <div class="card metric">
+            <p class="label">Cash</p>
+            <p class="value" id="metricCash">₹0</p>
+            <p class="meta">UPI <span id="metricUpi">₹0</span></p>
+          </div>
+          <div class="card metric">
+            <p class="label">Customer credit</p>
+            <p class="value" id="metricCredit">₹0</p>
+            <p class="meta">Outstanding</p>
+          </div>
+          <div class="card metric">
+            <p class="label">Stock value</p>
+            <p class="value" id="metricStockValue">₹0</p>
+            <p class="meta warn-text" id="metricLowStock">0 low stock</p>
+          </div>
+          <div class="card metric">
+            <p class="label">Shrinkage</p>
+            <p class="value" id="metricShrinkage">₹0</p>
+            <p class="meta">Expiry + damage</p>
+          </div>
+          <div class="card metric">
+            <p class="label">Orders</p>
+            <p class="value" id="metricOrders">0</p>
+            <p class="meta">Customer + supplier</p>
+          </div>
+        </div>
+
+        <div class="section-title-row">
+          <h3>Alerts</h3>
+          <span class="muted" id="lastSync">Last sync: just now</span>
+        </div>
+        <div class="alerts-row" id="alertsRow"></div>
+
+        <div class="two-col">
+          <div class="card panel">
+            <div class="panel-head">
+              <h3>Recent actions</h3>
+              <span class="muted" id="connectivityHint">All changes saved locally</span>
+            </div>
+            <ul class="action-list" id="recentActions"></ul>
+          </div>
+          <div class="card panel">
+        <div class="panel-head">
+          <h3>Live voice card (confirm here)</h3>
+          <span class="muted" id="voiceStateText">Whisper flow: Mic → text → confirm → action</span>
+        </div>
+          <div class="voice-card" id="voiceCard">
+            <p class="voice-card-title" id="voiceCardTitle">Ready</p>
+            <p class="voice-card-body" id="voiceCardBody">Press the mic and speak. WOSOV will draft actions for your confirmation.</p>
+            <div class="voice-card-actions" id="voiceCardActions"></div>
+          </div>
+          <div class="transcript-box">
+            <p class="label">Heard</p>
+            <p id="heardText" class="heard">—</p>
+          </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STOCK TAB -->
+      <section class="tab-panel" id="tab-stock" role="tabpanel">
+        <div class="section-title-row">
+          <h2>Stock</h2>
+          <p class="muted">10 demo items loaded</p>
+        </div>
+        <div class="stock-grid" id="stockGrid"></div>
+      </section>
+
+      <!-- ORDERS & SUPPLIERS -->
+      <section class="tab-panel" id="tab-orders" role="tabpanel">
+        <div class="two-col">
+          <div class="card panel">
+            <div class="panel-head">
+              <h3>Suppliers</h3>
+            </div>
+            <div id="supplierList" class="stack-list"></div>
+          </div>
+          <div class="card panel">
+            <div class="panel-head">
+              <h3>Suggested purchase orders</h3>
+            </div>
+            <div id="poList" class="stack-list"></div>
+          </div>
+        </div>
+        <div class="card panel mt">
+          <div class="panel-head">
+            <h3>Customer language ordering (demo)</h3>
+          </div>
+          <div class="translate-grid">
+            <div>
+              <label class="field-label">Customer says (Hindi)</label>
+              <textarea id="custHindi" class="text-input" rows="3">Mujhe do packet Parle-G aur aadha kilo Cheeni chahiye</textarea>
+            </div>
+            <div class="arrow-col">→</div>
+            <div>
+              <label class="field-label">Shown to owner (Tamil)</label>
+              <div class="text-output" id="custToTamil">—</div>
+            </div>
+          </div>
+          <div class="translate-grid mt-sm">
+            <div>
+              <label class="field-label">Owner reply (Tamil)</label>
+              <textarea id="ownerTamilReply" class="text-input" rows="2">Irukku, kaalai ku vanthu eduthukkonga</textarea>
+            </div>
+            <div class="arrow-col">→</div>
+            <div>
+              <label class="field-label">Sent to customer (Hindi)</label>
+              <div class="text-output" id="ownerToHindi">—</div>
+            </div>
+          </div>
+          <div class="row-actions">
+        <button class="btn secondary" id="btnTranslateDemo" onclick="(function(){try{var h=(document.getElementById('custHindi').value||'').trim().toLowerCase();var t=(document.getElementById('ownerTamilReply').value||'').trim().toLowerCase();var hin={'mujhe do packet parle-g aur aadha kilo cheeni chahiye':'எனக்கு இரண்டு பார்லே-ஜி பாக்கெட் மற்றும் அரை கிலோ சர்க்கரை வேண்டும். (இருப்பு விலை: Parle-G ₹10, Sugar ₹46/kg)'};var tam={'irukku, kaalai ku vanthu eduthukkonga':'हां है, सुबह आकर ले जाइए।'};document.getElementById('custToTamil').textContent=hin[h]||'எனக்கு 2 Parle-G மற்றும் 0.5kg சர்க்கரை வேண்டும். (விலை: Parle-G ₹10, Sugar ₹46/kg)';document.getElementById('ownerToHindi').textContent=tam[t]||'हां उपलब्ध है, सुबह आकर ले लीजिए।';}catch(e){alert('err '+e);}})()">Translate demo</button>
+        <button class="btn primary" id="btnSaveCustOrder" onclick="try{if(window.wosovSaveCustOrder)window.wosovSaveCustOrder();else alert('not ready');}catch(e){alert(e)}">Save Customer Order</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SALES & SHRINKAGE -->
+      <section class="tab-panel" id="tab-sales" role="tabpanel">
+        <div class="two-col">
+          <div class="card panel">
+            <div class="panel-head">
+              <h3>Recent sales</h3>
+            </div>
+            <ul class="action-list" id="salesList"></ul>
+          </div>
+          <div class="card panel">
+            <div class="panel-head">
+              <h3>Shrinkage log</h3>
+            </div>
+            <ul class="action-list" id="shrinkList"></ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="undo-toast" id="undoToast">Saved. <button id="undoBtn">Undo</button></div>
+
+    <footer class="mic-footer">
+      <div class="mic-wrap">
+        <button class="mic-btn" id="micBtn" aria-label="Push to talk" onclick="try{if(window.wosovStartMic)window.wosovStartMic();}catch(e){alert(e)}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            <line x1="12" y1="19" x2="12" y2="23"></line>
+            <line x1="8" y1="23" x2="16" y2="23"></line>
+          </svg>
+        </button>
+        <div class="mic-meta">
+          <p class="mic-label" id="micLabel">Push to talk</p>
+          <p class="mic-hint" id="micHint">Tap mic or dictate in box above (Wispr Flow). Confirm on card.</p>
+        </div>
+        <button class="btn secondary small" id="btnOpenWispr" style="white-space:nowrap" type="button" onclick="try{if(window.wosovOpenWispr){window.wosovOpenWispr();}else{alert('Open Wispr not ready');}}catch(e){alert('OpenWispr: '+e)}">Open Wispr Flow</button>
+        <button class="btn secondary small" id="handsfreeBtn" style="white-space:nowrap" type="button" onclick="try{if(window.wosovToggleHandsfree){window.wosovToggleHandsfree();}else{alert('Handsfree not ready');}}catch(e){alert('Handsfree: '+e)}">Hands-free: Off</button>
+      </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

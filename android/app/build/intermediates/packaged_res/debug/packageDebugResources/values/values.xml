@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wosov_accent">#2F6B3A</color>
+    <color name="wosov_bg">#F4F6EF</color>
+    <string name="app_name">WOSOV</string>
+    <style name="Theme.WOSOV" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#2F6B3A</item>
+        <item name="colorPrimaryDark">#245530</item>
+        <item name="colorAccent">#2F6B3A</item>
+        <item name="android:statusBarColor">#F4F6EF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

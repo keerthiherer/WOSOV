@@ -1,0 +1,8 @@
+R_DEF: Internal format may change without notice
+local
+color wosov_accent
+color wosov_bg
+id wosovWeb
+layout activity_main
+string app_name
+style Theme.WOSOV
