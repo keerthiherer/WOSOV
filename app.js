@@ -557,25 +557,17 @@
 
   function processHeardText(text) {
     if (!text) return;
-    const lower = text.toLowerCase().trim();
-    // wake word: hey wosov / wosov
+    const lower = (text + '').toLowerCase().trim();
     if (/\bhey wosov\b/.test(lower) || /^\bwosov\b/.test(lower)) {
       const stripped = lower.replace(/^hey wosov[,\s]*/i, '').replace(/^wosov[,\s]*/i, '').trim();
-      if (stripped.length > 2) {
-        handleVoiceCommand(stripped);
-        return;
-      }
-      speakText('Yes, I am listening.', els.ownerLang.value);
+      if (stripped.length > 2) { handleVoiceCommand(stripped); return; }
+      try { speakText('Yes, I am listening.', els && els.ownerLang && els.ownerLang.value); } catch(e){}
       showVoiceCard('Listening...', 'Say your command now (e.g. “Bill two Tata Salt, UPI”).', '');
       return;
     }
-    // if handsfree on, treat any speech as command
-    if (handsfreeMode) {
-      handleVoiceCommand(text);
-    } else {
-      handleVoiceCommand(text);
-    }
+    handleVoiceCommand(text);
   }
+  window.processHeardText = processHeardText;
 
   // Android native STT bridge callbacks
   window.onAndroidSpeechResult = function (text) {
@@ -627,8 +619,8 @@
     }
   }
   window.wosovStartMic = function(){ try{ handsfreeMode=false; startNativeListening(); }catch(e){ alert('mic err '+e); } };
-  window.wosovToggleHandsfree = function(){ try{ toggleHandsfree(); }catch(e){ alert('hf err '+e); } };
-  window.wosovOpenWispr = function(){ try{ openWisprTap(); }catch(e){ alert('wispr err '+e); } };
+  window.wosovToggleHandsfree = function(){ try{ if (typeof toggleHandsfree === 'function') toggleHandsfree(); else alert('Not ready yet'); }catch(e){ alert('hf err '+e); } };
+  window.wosovOpenWispr = function(){ try{ if (typeof openWisprTap === 'function') openWisprTap(); else alert('Not ready yet'); }catch(e){ alert('wispr err '+e); } };
 
   // Mic click
   function onMicTap() { handsfreeMode = false; startNativeListening(); }

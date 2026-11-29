@@ -130,8 +130,16 @@
         </div>
           <div class="voice-card" id="voiceCard">
             <p class="voice-card-title" id="voiceCardTitle">Ready</p>
-            <p class="voice-card-body" id="voiceCardBody">Press the mic and speak. WOSOV will draft actions for your confirmation.</p>
+            <p class="voice-card-body" id="voiceCardBody">Press the mic or dictate below with Wispr Flow keyboard, then confirm.</p>
             <div class="voice-card-actions" id="voiceCardActions"></div>
+          </div>
+          <div class="transcript-box" style="background:#fff">
+            <p class="label"><b>Wispr Flow:</b> tap box → dictate → <b>Use text</b></p>
+            <textarea id="wisprBox" class="text-input" rows="2" placeholder="Tap here, use Wispr Flow to speak…"></textarea>
+            <div class="row-actions" style="margin-top:6px">
+              <button class="btn primary small" type="button" onclick="try{var t=(document.getElementById('wisprBox').value||'').trim();if(!t){alert('Type or dictate first');return;}document.getElementById('heardText').textContent=t;if(window.processHeardText)window.processHeardText(t);else alert('App loading');}catch(e){alert(e)}">Use text</button>
+              <button class="btn ghost small" type="button" onclick="try{document.getElementById('wisprBox').value='';}catch(e){}">Clear</button>
+            </div>
           </div>
           <div class="transcript-box">
             <p class="label">Heard</p>
@@ -234,7 +242,7 @@
           <p class="mic-label" id="micLabel">Push to talk</p>
           <p class="mic-hint" id="micHint">Tap mic or dictate in box above (Wispr Flow). Confirm on card.</p>
         </div>
-        <button class="btn secondary small" id="btnOpenWispr" style="white-space:nowrap" type="button" onclick="try{if(window.wosovOpenWispr){window.wosovOpenWispr();}else{alert('Open Wispr not ready');}}catch(e){alert('OpenWispr: '+e)}">Open Wispr Flow</button>
+        <button class="btn secondary small" id="btnOpenWispr" style="white-space:nowrap" type="button" onclick="try{var el=document.getElementById('wisprBox');if(el){el.focus();el.scrollIntoView({behavior:'smooth',block:'center'});alert('Tap the text box, then use Wispr Flow bubble/keyboard to dictate.');}else{alert('Box not found');}}catch(e){alert(e)}">Use Wispr (tap box)</button>
         <button class="btn secondary small" id="handsfreeBtn" style="white-space:nowrap" type="button" onclick="try{if(window.wosovToggleHandsfree){window.wosovToggleHandsfree();}else{alert('Handsfree not ready');}}catch(e){alert('Handsfree: '+e)}">Hands-free: Off</button>
       </div>
       </div>
