@@ -214,20 +214,20 @@
 
   function parseQty(text, item) {
     const t = normalizeSpeech(text);
+    const raw = (text || '') + '';
     let qty = 1;
-    const numWords = { one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,do:2,teen:3,char:4,paanch:5,panch:5,ek:1,dui:2,tin:3,दस:10 };
+    const numWords = { one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,do:2,teen:3,char:4,paanch:5,panch:5,ek:1,dui:2,tin:3,dus:10,दो:2,तीन:3,चार:4,पांच:5,पाँच:5,एक:1,दस:10,இரண்டு:2,மூன்று:3,நான்கு:4,ஐந்து:5,ஒன்று:1,பத்து:10,இரண்டு:2 };
     for (const [w,n] of Object.entries(numWords)) {
-      const re = new RegExp('(^|\\s)' + w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '(\\s|$)');
-      if (re.test(t)) { qty = n; break; }
+      try { if (t.includes(w) || raw.includes(w)) { qty = n; break; } } catch(e){}
     }
-    const digitMatch = t.match(/(\d+(?:\.\d+)?)/);
+    const digitMatch = (t + ' ' + raw).match(/(\d+(?:\.\d+)?)/);
     if (digitMatch) qty = parseFloat(digitMatch[1]);
-    if (/\b(half|aadha|adha|ara|अर्धा)\b/.test(t)) {
-      if (/\bpaav|quarter\b/.test(t)) qty = 0.25;
+    if (/\b(half|aadha|adha|ara|adai|அரை|அரைக்கிலோ|ardha|अर्धा|आधा)\b/.test(t) || /आधा|अर्ध/.test(raw) || /அரை/.test(raw)) {
+      if (/\b(paav|quarter|கால்)\b/.test(t) || /क्वार्टर/.test(raw)) qty = 0.25;
       else qty = 0.5;
     }
     if (item && item.unitType === 'packet') {
-      const packMatch = t.match(/(\d+)\s*(packet|packets|pkt|pack)/i);
+      const packMatch = (t + ' ' + raw).match(/(\d+)\s*(packet|packets|pkt|pack|பாக்கெட்|पैकेट)/i);
       if (packMatch) qty = parseInt(packMatch[1], 10);
     }
     if (!isFinite(qty) || qty <= 0) qty = 1;
@@ -323,21 +323,24 @@
     const raw = (text || '') + '';
     if (els.heardText) els.heardText.textContent = text;
 
-    if (/\b(help|what can you do|what all|features|capabilities|madad|sahay|udavi|உதவி)\b/.test(lower) || /मदद|सहाय/.test(raw)) { showHelpCard(); return; }
-    if (/\b(stock|inventory|maal|bhandar|स्टॉक|सामान)\b/.test(lower) || /பொருள்|கையிருப்பு/.test(raw)) { if (/\b(show|open|dikha|dikhao|khol|कृपया दिखाएं|தொகு|காட்டு)\b/.test(lower) || /दिखा|खोल/.test(raw)) { switchTab('stock'); speakText('Showing stock.', els.ownerLang && els.ownerLang.value); showVoiceCard('Stock', 'Switched to Stock tab.', '<button class="btn secondary" id="vcClose">Done</button>'); document.getElementById('vcClose')?.addEventListener('click',()=>clearVoiceCard()); return; } }
-    if (/\b(sales|बेच|விற்பனை)\b/.test(lower) || /विक्रय/.test(raw)) { switchTab('sales'); clearVoiceCard('Opened Sales & Shrinkage.'); return; }
-    if (/\b(orders|suppliers|ऑर्डर|आदेश)\b/.test(lower) || /ஆர்டர்/.test(raw)) { switchTab('orders'); clearVoiceCard('Opened Orders & Suppliers.'); return; }
-    if (/\b(alert|warning|alerts|चेतावनी|எச்சரிக்கை)\b/.test(lower) || /अलर्ट/.test(raw)) { speakWarningsVoice(); return; }
-    // Billing keywords (en/hi/ta roman hints)
-    if (/\b(bill|invoice|bech|bill karo|create bill|किराया|बिल|பில்|ரசீது)\b/.test(lower) || /बिल|कितना हुआ/.test(raw) || /பில்/.test(raw)) { handleBillingIntent(text); return; }
-    if (/\b(damaged|damage|kharab|tuta|toota|टूटा|खराब|சேதம்)\b/.test(lower) || /खराब|टूटा/.test(raw)) { handleDamageIntent(text); return; }
-    if (/\b(reorder|low stock|expire|expiry|समाप्त|காலாவதி)\b/.test(lower)) { speakWarningsVoice(); return; }
-    // fuzzy billing
-    if (/\d|दो|तीन|चार|पांच|आधा|अर्ध|ஓன்று|இரண்டு/.test(lower) || /\d/.test(raw)) {
-      if (/\b(salt|namak|uppu|नमक|உப்பு|dal|daal|toor|arhar|दाल|பருப்பு|rice|chawal|arisi|चावल|அரிசி|milk|doodh|பால்|parle|onion|pyaaz|विंगय|வெங்காயம்|atta|aata|आटा|மாவு|oil|tel|तेल|எண்ணெய்|sugar|cheeni|chini|चीनी|சர்க்கரை)\b/.test(lower) || /नमक|दाल|चावल|दूध|प्याज|आटा|तेल|चीनी/.test(raw) || /உப்பு|பருப்பு|அரிசி|பால்|வெங்காயம்/.test(raw)) {
-        handleBillingIntent(text); return;
-      }
-    }
+    // help
+    if (/\b(help|what can you do|what all|features|capabilities|madad|sahay|udavi|உதவி|உதவுங்கள்)\b/.test(lower) || /मदद|सहाय|உதவி/.test(raw)) { showHelpCard(); return; }
+    // navigation / alerts (loose)
+    if (/\b(stock|inventory|maal|bhandar|सामान|பொருள்|கையிருப்பு|கிரயபொருள்)\b/.test(lower) || /स्टॉक|सामान/.test(raw)) { switchTab('stock'); try{ speakText('Showing stock.', els.ownerLang && els.ownerLang.value); }catch(e){} showVoiceCard('Stock', 'Switched to Stock tab.', '<button class="btn secondary" id="vcClose">Done</button>'); document.getElementById('vcClose')?.addEventListener('click',()=>clearVoiceCard()); return; }
+    if (/\b(sales|बेच|விற்பனை|விற்பனை)\b/.test(lower) || /विक्रय|சேதம்/.test(raw)) { if(/\b(sale|sell|bech|விற்பனை)\b/.test(lower) && /\b(show|open|dikha|khao)\b/.test(lower) || true){} }
+    if (/\b(sales|shrink)\b/.test(lower) && !/\b(damage|damaged|kharab)\b/.test(lower) && /\b(show|open|dikha)\b/.test(lower)) { switchTab('sales'); clearVoiceCard('Opened Sales & Shrinkage.'); return; }
+    if (/\b(orders|suppliers|ऑर्डर|ஆர்டர்|vendor)\b/.test(lower)) { switchTab('orders'); clearVoiceCard('Opened Orders & Suppliers.'); return; }
+    if (/\b(alert|warning|alerts|चेतावनी|எச்சரிக்கை|अलर्ट)\b/.test(lower) || /எச்சரிக்கை/.test(raw)) { speakWarningsVoice(); return; }
+    // Billing intent (many langs)
+    if (/\b(bill|invoice|bech|bikri|vendu|bill pann|bill pannu|பில்|ரசீது|बिल|कितना|देना)\b/.test(lower) || /बिल|कितना हुआ|देना है/.test(raw) || /பில்|கணக்கு|எத்தனை/.test(raw)) { handleBillingIntent(text); return; }
+    // Damage intent
+    if (/\b(damaged|damage|kharab|tuta|toota|kharaab|சேதம்|சிதைந்த|அழுக)\b/.test(lower) || /खराब|टूटा|सड़/.test(raw) || /சேதம்/.test(raw)) { handleDamageIntent(text); return; }
+    if (/\b(reorder|low stock|expire|expiry|समाप्त|காலாவதி|குறைவு)\b/.test(lower)) { speakWarningsVoice(); return; }
+    // fuzzy billing: any digit OR quantity words + any known product hint
+    const hasQtyWord = /\d|दो|तीन|चार|पांच|आधा|अर्ध|पाव|एक|dedh|ढाई|ஓன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|அரை|கால்/.test(lower) || /\d/.test(raw);
+    const hasProdHint = /\b(salt|namak|uppu|नमक|உப்பு|dal|daal|toor|arhar|thuvar|दाल|பருப்பு|rice|chawal|arisi|ponni|चावल|அரிசி|milk|doodh|paal|பால்|parle|biscuit|onion|pyaaz|vengayam|विंगय|வெங்காயம்|atta|aata|maavu|आटा|மாவு|oil|tel|ennai|तेल|எண்ணெய்|sugar|cheeni|sakkarai|चीनी|சர்க்கரை|amul|aavin)\b/.test(lower) || /नमक|दाल|चावल|दूध|प्याज|आटा|तेल|चीनी|परले|बिस्कुट/.test(raw) || /உப்பு|பருப்பு|அரிசி|பால்|வெங்காயம்|மாவு|எண்ணெய்|சர்க்கரை|பிஸ்கட்/.test(raw);
+    if ((hasQtyWord || /\bdo\b|\btwo\b|\bthree\b/i.test(lower)) && hasProdHint) { handleBillingIntent(text); return; }
+    if (hasProdHint) { handleBillingIntent(text); return; }
     showVoiceCard('Not sure yet', 'I heard: "' + escapeHtml(text) + '". Try “Bill two Tata Salt and half kilo Toor Dal, UPI” or say “help”.', '<button class="btn secondary" id="vcHelp">Help</button> <button class="btn ghost" id="vcClose">Close</button>');
     document.getElementById('vcHelp')?.addEventListener('click', () => showHelpCard());
     document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
@@ -345,35 +348,44 @@
 
   function handleBillingIntent(text) {
     const lower = normalizeSpeech(text);
-    let payMode = /\bupi\b|\bgpay\b|\bphonepe\b|\bpaytm\b/.test(lower) ? 'UPI' : null;
-    if (/\bcash\b|\bnagad\b|\brokda\b/.test(lower)) payMode = 'Cash';
+    const raw = (text || '') + '';
+    let payMode = /\bupi\b|\bgpay\b|\bphonepe\b|\bpaytm\b|\bgoogle pay\b/.test(lower) ? 'UPI' : null;
+    if (/\bcash\b|\bnagad\b|\brokda\b|\bnote\b|\bpaisa\b/.test(lower) || /नकद|कैश|रोकड़ा/.test(raw) || /கேஷ்|பணம்/.test(raw)) payMode = 'Cash';
 
     const items = [];
-    // try to find any known item mentioned
     state.stock.forEach(it => {
       const nm = it.name.toLowerCase();
-      const hit = lower.includes(nm) || (it.synonyms || []).some(s => lower.includes(String(s).toLowerCase()));
+      const hit = lower.includes(nm) || (it.synonyms || []).some(s => lower.includes(String(s).toLowerCase())) || raw.includes(it.name);
       if (hit) {
         const qty = parseQty(text, it);
         items.push({ item: it, qty, lineTotal: +(qty * it.price).toFixed(2) });
       }
     });
-    // fallback: old keywords
     if (items.length === 0) {
-      if (/\bsalt\b/.test(lower)) { const it = state.stock.find(s=>s.id==='s2'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
-      if (/\bdal\b|\btoor\b|\bparuppu\b/.test(lower)) { const it = state.stock.find(s=>s.id==='s8'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
-      if (/parle/.test(lower)) { const it = state.stock.find(s=>s.id==='s5'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
-      if (/onion|vengayam|pyaaz/.test(lower)) { const it = state.stock.find(s=>s.id==='s10'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/\bsalt\b|नमक|உப்பு/.test(lower) || /नमक/.test(raw)) { const it = state.stock.find(s=>s.id==='s2'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/\bdal\b|toor|arhar|दाल|பருப்பு|thuvar/.test(lower) || /दाल/.test(raw)) { const it = state.stock.find(s=>s.id==='s8'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/parle|biscuit|பிஸ்கட்|parle g/.test(lower) || /परले/.test(raw)) { const it = state.stock.find(s=>s.id==='s5'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/onion|pyaaz|vengayam|प्याज|வெங்காயம்/.test(lower) || /प्याज|வெங்காயம்/.test(raw)) { const it = state.stock.find(s=>s.id==='s10'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/milk|doodh|paal|दूध|பால்/.test(lower) || /दूध|பால்/.test(raw)) {
+        const amul = state.stock.find(s=>s.id==='s3'), aavin = state.stock.find(s=>s.id==='s4');
+        if (/amul/.test(lower) && amul) { const q=parseQty(text,amul); items.push({item:amul,qty:q,lineTotal:q*amul.price}); }
+        else if (/aavin/.test(lower) && aavin) { const q=parseQty(text,aavin); items.push({item:aavin,qty:q,lineTotal:q*aavin.price}); }
+        else if (amul) { const q=parseQty(text,amul); items.push({item:amul,qty:q,lineTotal:q*amul.price}); }
+      }
+      if (/atta|aata|maavu|आटा|மாவு/.test(lower) || /आटा/.test(raw)) { const it=state.stock.find(s=>s.id==='s1'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/sugar|cheeni|sakkarai|चीनी|சர்க்கரை/.test(lower) || /चीनी|சர்க்கரை/.test(raw)) { const it=state.stock.find(s=>s.id==='s9'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/rice|chawal|arisi|ponni|चावल|அரிசி/.test(lower) || /चावल|அரிசி/.test(raw)) { const it=state.stock.find(s=>s.id==='s7'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
+      if (/oil|tel|ennai|तेल|எண்ணெய்/.test(lower) || /तेल|எண்ணெய்/.test(raw)) { const it=state.stock.find(s=>s.id==='s6'); if(it){const q=parseQty(text,it); items.push({item:it,qty:q,lineTotal:q*it.price});} }
     }
 
     if (items.length === 0) {
-      showVoiceCard('Could not find items', 'Try: “Bill two Tata Salt and half kilo Toor Dal, UPI”. Or say item names clearly.', '<button class="btn secondary small" id="vcClose">Close</button>');
+      showVoiceCard('Could not find items', 'Try saying: “Bill 2 Tata Salt and half kilo Toor Dal, UPI”. I also try to understand Hindi/Tamil words.', '<button class="btn secondary small" id="vcClose">Close</button>');
       document.getElementById('vcClose')?.addEventListener('click', () => clearVoiceCard());
-      speakText('I could not find those items. Please try again clearly.', els.ownerLang && els.ownerLang.value);
+      try { speakText('I could not find those items. Please say clearly.', els.ownerLang && els.ownerLang.value); } catch(e){}
       return;
     }
     if (!payMode) {
-      showVoiceCard('Payment mode?', 'Do you want UPI or Cash?', '<button class="btn primary small" id="vcUpi">UPI</button> <button class="btn secondary small" id="vcCash">Cash</button>');
+      showVoiceCard('Payment mode?', 'UPI or Cash?', '<button class="btn primary small" id="vcUpi">UPI</button> <button class="btn secondary small" id="vcCash">Cash</button>');
       document.getElementById('vcUpi')?.addEventListener('click', () => { handleBillingIntent(text + ' UPI'); });
       document.getElementById('vcCash')?.addEventListener('click', () => { handleBillingIntent(text + ' cash'); });
       return;
@@ -382,11 +394,10 @@
     const total = items.reduce((a, b) => a + b.lineTotal, 0);
     const linesHtml = items.map(i => `<div>${escapeHtml(i.item.name)} × ${i.qty} = ${formatINR(i.lineTotal.toFixed(0))}</div>`).join('');
     showVoiceCard(
-      'Invoice draft (' + payMode + ') — NEEDS CONFIRMATION',
-      `<div style="font-size:1.2rem"><strong>Total: ${formatINR(total.toFixed(0))}</strong></div><div style="margin-top:8px">${linesHtml}</div><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">Tap Confirm below. Nothing saved until you confirm.</div>`,
-      `<button class="btn primary" id="vcConfirmBill" style="font-size:1rem;padding:14px 16px">Confirm & ${payMode === 'UPI' ? 'Pay (Demo UPI)' : 'Complete (Cash)'}</button> <button class="btn ghost" id="vcCancelBill" style="font-size:1rem;padding:14px 16px">Cancel</button>`
+      'Invoice draft (' + payMode + ') — CONFIRM',
+      `<div style="font-size:1.2rem"><strong>Total: ${formatINR(total.toFixed(0))}</strong></div><div style="margin-top:8px">${linesHtml}</div><div style="margin-top:12px;padding:10px;border-radius:12px;background:#fff3cd;border:1px solid #f0cf6a;font-weight:800;color:#5a4500">Tap Confirm. Nothing saved until confirmed.</div>`,
+      `<button class="btn primary" id="vcConfirmBill" style="font-size:1rem;padding:14px 16px">Confirm & ${payMode === 'UPI' ? 'Pay (Demo)' : 'Cash done'}</button> <button class="btn ghost" id="vcCancelBill" style="font-size:1rem;padding:14px 16px">Cancel</button>`
     );
-
     document.getElementById('vcConfirmBill')?.addEventListener('click', () => {
       if (payMode === 'UPI') simulateUpiPayment(total, items);
       else completeSale(total, items, 'Cash', true);
@@ -524,9 +535,10 @@
 
   let handsfreeMode = false;
 
-  function processHeardText(text) {
-    if (!text) return;
-    const lower = (text + '').toLowerCase().trim();
+  async function processHeardText(text) {
+    if (!text || !text.trim()) return;
+    const raw = text.trim();
+    const lower = raw.toLowerCase();
     if (/\bhey wosov\b/.test(lower) || /^\bwosov\b/.test(lower)) {
       const stripped = lower.replace(/^hey wosov[,\s]*/i, '').replace(/^wosov[,\s]*/i, '').trim();
       if (stripped.length > 2) { handleVoiceCommand(stripped); return; }
@@ -534,7 +546,28 @@
       showVoiceCard('Listening...', 'Say your command now (e.g. “Bill two Tata Salt, UPI”).', '');
       return;
     }
-    handleVoiceCommand(text);
+    // Optional backend translate endpoint (set window.WOSOV_TRANSLATE_URL)
+    try {
+      const isNonAscii = /[^\x00-\x7F]/.test(raw);
+      if (isNonAscii && window.WOSOV_TRANSLATE_URL) {
+        try {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const to = setTimeout(()=>{ if(ctrl) try{ctrl.abort();}catch(e){} }, 8000);
+          const r = await fetch(window.WOSOV_TRANSLATE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: raw, target: 'en', lang: (els && els.ownerLang && els.ownerLang.value) || 'en-IN' }), signal: ctrl ? ctrl.signal : undefined });
+          clearTimeout(to);
+          if (r && r.ok) {
+            const j = await r.json().catch(()=>null);
+            const tr = j && (j.translatedText || j.text || j.translation || j.translated_text);
+            if (tr && typeof tr === 'string' && tr.trim()) {
+              if (els.heardText) els.heardText.textContent = raw + '\n→ ' + tr.trim();
+              handleVoiceCommand(tr.trim());
+              return;
+            }
+          }
+        } catch(e) { /* ignore, fallback */ }
+      }
+    } catch(e) {}
+    handleVoiceCommand(raw);
   }
   window.processHeardText = processHeardText;
 
